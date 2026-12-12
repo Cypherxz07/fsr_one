@@ -13,8 +13,8 @@ class TwistRelay: public rclcpp::Node
 {
 public:
     TwistRelay() : Node("twist_relay") {
-        diff_controller_pub_ = this->create_publisher<geometry_msgs::msg::TwistStamped>("/diffbot_base_controller/cmd_vel", 10);
-        diff_controller_sub_ = this->create_subscription<geometry_msgs::msg::Twist>("/diffbot_base_controller/cmd_vel_unstamped", 10, std::bind(&TwistRelay::diff_controller_cb, this, _1));
+        diff_controller_pub_ = this->create_publisher<geometry_msgs::msg::TwistStamped>("/fsr_controller/cmd_vel", 10);
+        diff_controller_sub_ = this->create_subscription<geometry_msgs::msg::Twist>("/fsr_controller/cmd_vel_unstamped", 10, std::bind(&TwistRelay::diff_controller_cb, this, _1));
 
         key_sub_ = this->create_subscription<geometry_msgs::msg::TwistStamped>("/input_key/cmd_vel_stamped", 10, std::bind(&TwistRelay::key_sub_cb_, this, _1));
 
