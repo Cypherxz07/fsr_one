@@ -20,6 +20,9 @@ foreach(Dependency IN ITEMS ${THIS_PACKAGE_INCLUDE_DEPENDS})
   find_package(${Dependency} REQUIRED)
 endforeach()
 
+find_package(PkgConfig)
+pkg_check_modules(SERIAL libserial)
+
 add_executable(twist_relay src/twist_relay.cpp)
 ament_target_dependencies(twist_relay rclcpp geometry_msgs)
 
@@ -28,7 +31,7 @@ ament_target_dependencies(twist_relay rclcpp geometry_msgs)
 add_library(
   fsr_controllers
   SHARED
-  hardware/fsr_one_system.cpp
+  hardware/fsr_interface.cpp
 )
 target_compile_features(fsr_controllers PUBLIC cxx_std_17)
 target_include_directories(fsr_controllers PUBLIC
