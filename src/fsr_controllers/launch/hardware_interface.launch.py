@@ -50,7 +50,7 @@ def generate_launch_description():
     diff_drive_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["fsr _controller"],
+        arguments=["fsr_controller"],
         output="screen",
         parameters=[
             {"use_sim_time": False}
