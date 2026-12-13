@@ -38,6 +38,8 @@ def generate_launch_description():
     imu_node = Node(
         package="fsr_utils",
         executable="mpu6050_driver.py"
+        parameters=[{'use_sim_time': use_sim_time}],
+        output='screen'
     )
 
     def include(dir, filename, args=None, condition=None):
