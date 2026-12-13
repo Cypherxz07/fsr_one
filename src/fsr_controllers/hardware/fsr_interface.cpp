@@ -136,31 +136,43 @@ CallbackReturn FsroneInterface::on_deactivate(const rclcpp_lifecycle::State &)
 
 
 hardware_interface::return_type FsroneInterface::read(const rclcpp::Time &,
-                                                          const rclcpp::Duration &)
+                                                      const rclcpp::Duration &)
 {
-  // Interpret the string
-  if(arduino_.IsDataAvailable())
+  if (arduino_.IsDataAvailable())
   {
-    auto dt = (rclcpp::Clock().now() - last_run_).seconds();
+    const double dt = (rclcpp::Clock().now() - last_run_).seconds();
     std::string message;
-    arduino_.ReadLine(message);
+    try
+    {
+      arduino_.ReadLine(message, '\n', 20);   // 20 ms timeout
+    }
+    catch (const LibSerial::ReadTimeout &)
+    {
+      return hardware_interface::return_type::OK;   // partial line, try next cycle
+    }
+
+    while (!message.empty() && (message.back() == '\n' || message.back() == '\r'))
+      message.pop_back();
+
     std::stringstream ss(message);
     std::string res;
-    int multiplier = 1;
-    while(std::getline(ss, res, ','))
+    while (std::getline(ss, res, ','))
     {
-      multiplier = res.at(1) == 'p' ? 1 : -1;
+      // Expected token: <r|l><p|n><number>, for example "rp12.34"
+      if (res.size() < 3) continue;
+      const char side = res[0];
+      const char sign = res[1];
+      if ((side != 'r' && side != 'l') || (sign != 'p' && sign != 'n')) continue;
 
-      if(res.at(0) == 'r')
-      {
-        velocity_states_.at(0) = multiplier * std::stod(res.substr(2, res.size()));
-        position_states_.at(0) += velocity_states_.at(0) * dt;
-      }
-      else if(res.at(0) == 'l')
-      {
-        velocity_states_.at(1) = multiplier * std::stod(res.substr(2, res.size()));
-        position_states_.at(1) += velocity_states_.at(1) * dt;
-      }
+      double value = 0.0;
+      try { value = std::stod(res.substr(2)); }
+      catch (const std::exception &) { continue; }
+      if (!std::isfinite(value) || std::abs(value) > 50.0) continue;   // reject garbage
+
+      const double v = (sign == 'p' ? 1.0 : -1.0) * value;
+      const size_t i = (side == 'r') ? 0 : 1;
+      velocity_states_.at(i) = v;
+      position_states_.at(i) += v * dt;
     }
     last_run_ = rclcpp::Clock().now();
   }
