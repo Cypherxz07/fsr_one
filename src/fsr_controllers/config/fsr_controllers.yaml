@@ -43,8 +43,8 @@ fsr_controller:
     linear:
       x:
         has_velocity_limits: true
-        max_velocity: 1.0
-        min_velocity: -0.5
+        max_velocity: 0.18
+        min_velocity: -0.18
         has_acceleration_limits: true
         max_acceleration: 0.8
         min_acceleration: -0.4
@@ -53,8 +53,8 @@ fsr_controller:
     angular:
       z:
         has_velocity_limits: true
-        max_velocity: 1.7
-        min_velocity: -1.7
+        max_velocity: 0.6
+        min_velocity: -0.6
         has_acceleration_limits: true
         max_acceleration: 1.5
         min_acceleration: -1.5
