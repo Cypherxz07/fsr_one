@@ -13,7 +13,7 @@ sudo apt install ros-$ROS_DISTRO-rosbridge-suite
 ## Build & Run
 
 ```bash
-cd /home/<your_dir>/Projects/fsr_one
+cd /home/<username>/fsr_one
 colcon build --packages-select fsr_hri
 source install/setup.bash
 
