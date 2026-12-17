@@ -1,0 +1,94 @@
+# Menu configuration for FSR One (Food Serving Robot v1)
+# Edit this file to update the customer ordering UI without touching HTML/JS.
+
+restaurant:
+  name: "Campus Kitchen"
+  subtitle: "Robot Table Delivery"
+  currency: "₦"
+
+categories:
+  - id: "all"
+    label: "All"
+  - id: "rice"
+    label: "Rice"
+    emoji: "🍛"
+  - id: "traditional"
+    label: "Traditional"
+    emoji: "🥣"
+  - id: "drinks"
+    label: "Drinks"
+    emoji: "🥤"
+
+items:
+  - id: "jollof"
+    name: "Jollof Rice"
+    category: "rice"
+    price: 2500
+    emoji: "🍛"
+    desc: "Smoky party-style jollof with mixed vegetables and choice of protein."
+    badge: "Best Seller"
+    accent: "#E63946"
+
+  - id: "fried_rice"
+    name: "Fried Rice & Chicken"
+    category: "rice"
+    price: 3000
+    emoji: "🍗"
+    desc: "Colourful fried rice with carrots, green peas, and grilled chicken."
+    badge: "Top Choice"
+    accent: "#F59E0B"
+
+  - id: "pounded_yam"
+    name: "Pounded Yam & Egusi"
+    category: "traditional"
+    price: 3500
+    emoji: "🥣"
+    desc: "Smooth pounded yam with rich melon-seed egusi soup and assorted meat."
+    badge: "Traditional"
+    accent: "#B45309"
+
+  - id: "amala"
+    name: "Amala & Ewedu"
+    category: "traditional"
+    price: 2800
+    emoji: "🍲"
+    desc: "Soft amala paired with smooth ewedu and rich gbegiri."
+    badge: ""
+    accent: "#78716C"
+
+  - id: "suya"
+    name: "Suya Platter"
+    category: "traditional"
+    price: 4000
+    emoji: "🍢"
+    desc: "Spicy grilled beef skewers, fresh onions, tomatoes, and yaji pepper mix."
+    badge: "Spicy"
+    accent: "#DC2626"
+
+  - id: "moi_moi"
+    name: "Moi Moi"
+    category: "traditional"
+    price: 1500
+    emoji: "🫘"
+    desc: "Steamed bean pudding wrapped in banana leaf, light and savoury."
+    badge: "Vegetarian"
+    accent: "#16A34A"
+
+  - id: "zobo"
+    name: "Zobo Drink"
+    category: "drinks"
+    price: 500
+    emoji: "🥤"
+    desc: "Chilled hibiscus drink with ginger, pineapple, and a hint of clove."
+    badge: "Fresh"
+    accent: "#DB2777"
+
+  - id: "chapman"
+    name: "Chapman"
+    category: "drinks"
+    price: 800
+    emoji: "🍹"
+    desc: "Classic Nigerian cocktail: grenadine, soda, citrus, and cucumber."
+    badge: "Classic"
+    accent: "#EA580C"
+
