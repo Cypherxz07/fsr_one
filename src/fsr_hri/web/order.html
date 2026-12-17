@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FSR One — Order Food</title>
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="/js/rosbridge_client.js"></script>
+  <script src="/js/audio_cues.js"></script>
+</head>
+<body class="order-page">
+  <div class="order-shell">
+
+    <!-- SCREEN 1: TABLE PICKER -->
+    <section id="screen-tables" class="order-screen">
+      <div class="order-brand">
+        <div class="order-brand-left">
+          <div class="brand-icon">🍲</div>
+          <div>
+            <div id="brand-title" style="font-weight:800;font-size:16px">Campus Kitchen</div>
+            <div id="brand-sub" style="font-size:11px;color:#78716c;font-weight:600;text-transform:uppercase">Robot Table Delivery</div>
+          </div>
+        </div>
+        <span class="ros-pill" style="color:#57534e">
+          <span id="ros-dot" class="dot"></span>
+          <span id="ros-text">Connecting</span>
+        </span>
+      </div>
+
+      <span class="step-pill">Step 1 of 2</span>
+      <h1 class="page-title">Where are you seated?</h1>
+      <p class="page-sub">Select your table and our robot will deliver your meal directly to you.</p>
+
+      <div id="table-grid" class="table-grid"></div>
+    </section>
+
+    <!-- SCREEN 2: MENU -->
+    <section id="screen-menu" class="hidden">
+      <div class="menu-hero">
+        <div class="menu-hero-top">
+          <button class="hero-btn" onclick="showScreen('screen-tables')">← Tables</button>
+          <button class="hero-btn" onclick="showScreen('screen-tables')">
+            <span id="active-table-chip" class="table-chip">T-1</span>
+            <span>Change</span>
+          </button>
+        </div>
+        <h2 id="menu-brand" style="margin:0;font-size:22px;font-weight:800">Campus Kitchen</h2>
+        <p style="margin:4px 0 0;font-size:12px;opacity:0.9">Tap items to add to your tray</p>
+      </div>
+
+      <div id="cat-bar" class="cat-bar"></div>
+      <div id="menu-list" class="menu-list"></div>
+    </section>
+
+    <!-- STICKY CHECKOUT BAR -->
+    <div id="checkout-bar" class="checkout-bar hidden">
+      <div>
+        <div id="cart-qty" style="font-size:11px;font-weight:700;opacity:0.85;text-transform:uppercase">0 items</div>
+        <div id="cart-total" style="font-size:18px;font-weight:800">₦0</div>
+      </div>
+      <button class="checkout-btn" onclick="placeOrder()">Checkout →</button>
+    </div>
+
+    <!-- SCREEN 3: LIVE ORDER TRACKING -->
+    <section id="screen-track" class="order-screen hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span id="track-pill" class="step-pill">Order Placed</span>
+        <span id="track-order-id" style="font-size:12px;font-weight:800;color:#78716c;font-family:var(--font-mono)"></span>
+      </div>
+      <h1 id="track-heading" class="page-title">Sent to Kitchen!</h1>
+      <p id="track-sub" class="page-sub">Waiting for the kitchen to start preparing your meal.</p>
+
+      <div class="card-white" style="text-align:center">
+        <div id="track-emoji" style="font-size:48px;margin-bottom:8px">🧑‍🍳</div>
+        <div id="track-status" style="font-size:18px;font-weight:800">Order Received</div>
+        <div id="track-detail" style="font-size:13px;color:#78716c;margin-top:4px">Table 1</div>
+
+        <!-- 4-step progress indicator -->
+        <div class="tracker-stepper">
+          <div id="st-incoming"   class="tracker-step active"><div class="bar"></div>Received</div>
+          <div id="st-preparing"  class="tracker-step"><div class="bar"></div>Preparing</div>
+          <div id="st-delivering" class="tracker-step"><div class="bar"></div>On the way</div>
+          <div id="st-arrived"    class="tracker-step"><div class="bar"></div>Arrived</div>
+        </div>
+
+        <!-- Live ETA bar during transit -->
+        <div id="track-eta-wrap" class="hidden" style="margin-top:12px;text-align:left">
+          <div class="progress-track" style="background:#e7e5e4">
+            <div id="track-eta-fill" class="progress-fill"></div>
+          </div>
+          <div id="track-eta-text" style="font-size:12px;color:#57534e;font-weight:700;margin-top:5px;text-align:center"></div>
+        </div>
+      </div>
+
+      <!-- Confirm receipt button (visible only when robot arrives at THIS table/order) -->
+      <div id="confirm-wrap" class="hidden" style="margin-bottom:12px">
+        <button class="btn-primary-lg" onclick="confirmReceipt()">✓ I've received my order</button>
+        <p style="font-size:12px;color:#78716c;text-align:center;margin:0">
+          Tap after collecting your food from the robot's tray
+        </p>
+      </div>
+
+      <!-- Order Summary -->
+      <div class="card-white">
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#78716c;margin-bottom:10px">Your Order</div>
+        <div id="summary-items" style="display:flex;flex-direction:column;gap:8px;font-size:13px"></div>
+        <div style="display:flex;justify-content:space-between;padding-top:10px;margin-top:10px;border-top:1px solid #e5e1d8;font-weight:800;font-size:15px">
+          <span>Total</span>
+          <span id="summary-total" style="color:var(--green)">₦0</span>
+        </div>
+      </div>
+
+      <button id="new-order-btn" class="btn-dark-lg hidden" onclick="startNewOrder()">Place another order</button>
+    </section>
+
+  </div>
+
+  <script>
+    const audio = new AudioCues();
+    let ros = null;
+    let config = null;
+    let currency = '₦';
+    let menuItems = [];
+    let categories = [];
+    let tables = [];
+
+    const state = {
+      table: null,
+      category: 'all',
+      cart: {},
+      orderId: sessionStorage.getItem('fsr_order_id') || null,
+      orderSnapshot: null,
+      robotStatus: null,
+    };
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function showScreen(id) {
+      ['screen-tables', 'screen-menu', 'screen-track'].forEach(s => {
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      });
+      syncCheckoutBar(id === 'screen-menu');
+    }
+
+    function renderTables() {
+      const grid = document.getElementById('table-grid');
+      grid.innerHTML = '';
+      tables.forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = 'table-card' + (state.table === t.number ? ' selected' : '');
+        btn.innerHTML = `
+          <span class="table-tag">TABLE ${pad2(t.number)}</span>
+          <div>
+            <p class="table-num">${pad2(t.number)}</p>
+            <p class="table-label">${t.label || ''}</p>
+          </div>
+        `;
+        btn.onclick = () => selectTable(t.number);
+        grid.appendChild(btn);
+      });
+    }
+
+    function selectTable(num) {
+      state.table = num;
+      document.getElementById('active-table-chip').innerText = `T-${num}`;
+      renderTables();
+      renderCategories();
+      renderMenu();
+      showScreen('screen-menu');
+    }
+
+    function renderCategories() {
+      const bar = document.getElementById('cat-bar');
+      bar.innerHTML = '';
+      const cats = categories.length ? categories : [{ id: 'all', label: 'All' }];
+      cats.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = 'cat-pill' + (state.category === c.id ? ' active' : '');
+        btn.innerText = c.emoji ? `${c.emoji} ${c.label}` : c.label;
+        btn.onclick = () => {
+          state.category = c.id;
+          renderCategories();
+          renderMenu();
+        };
+        bar.appendChild(btn);
+      });
+    }
+
+    function renderMenu() {
+      const list = document.getElementById('menu-list');
+      list.innerHTML = '';
+      const filtered = menuItems.filter(i => state.category === 'all' || i.category === state.category);
+      filtered.forEach(item => {
+        const qty = state.cart[item.id] || 0;
+        const badge = item.badge ? `<span class="menu-badge">${item.badge}</span>` : '';
+        const controls = qty === 0
+          ? `<button class="btn-add" onclick="changeQty('${item.id}', 1)">Add +</button>`
+          : `<div class="qty-stepper">
+               <button class="qty-btn minus" onclick="changeQty('${item.id}', -1)">−</button>
+               <span class="qty-val">${qty}</span>
+               <button class="qty-btn plus" onclick="changeQty('${item.id}', 1)">+</button>
+             </div>`;
+        const card = document.createElement('div');
+        card.className = 'menu-card';
+        card.innerHTML = `
+          <div class="menu-thumb" style="background:${item.accent || '#f59e0b'}22">${item.emoji || '🍽️'}</div>
+          <div class="menu-body">
+            <div>
+              <div class="menu-title-row">
+                <h4 class="menu-name">${item.name}</h4>
+                ${badge}
+              </div>
+              <p class="menu-desc">${item.desc || ''}</p>
+            </div>
+            <div class="menu-footer">
+              <span class="menu-price">${currency}${Number(item.price).toLocaleString()}</span>
+              ${controls}
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function changeQty(id, delta) {
+      const next = Math.max(0, (state.cart[id] || 0) + delta);
+      if (next === 0) delete state.cart[id];
+      else state.cart[id] = next;
+      renderMenu();
+      syncCheckoutBar(true);
+    }
+
+    function cartQty() {
+      return Object.values(state.cart).reduce((a, b) => a + b, 0);
+    }
+
+    function cartTotal() {
+      return Object.entries(state.cart).reduce((sum, [id, q]) => {
+        const item = menuItems.find(m => m.id === id);
+        return sum + (item ? item.price * q : 0);
+      }, 0);
+    }
+
+    function syncCheckoutBar(onMenu) {
+      const bar = document.getElementById('checkout-bar');
+      const q = cartQty();
+      if (onMenu && q > 0) {
+        bar.classList.remove('hidden');
+        document.getElementById('cart-qty').innerText = `${q} item${q === 1 ? '' : 's'}`;
+        document.getElementById('cart-total').innerText = `${currency}${cartTotal().toLocaleString()}`;
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function placeOrder() {
+      if (cartQty() === 0 || !state.table) return;
+      if (!ros || !ros.connected) {
+        alert('Not connected to robot yet. Please wait a moment and try again.');
+        return;
+      }
+
+      const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+      const items = Object.entries(state.cart).map(([id, qty]) => {
+        const m = menuItems.find(x => x.id === id);
+        return { id, name: m ? m.name : id, qty, price: m ? m.price : 0, emoji: m ? m.emoji : '' };
+      });
+      const total = cartTotal();
+
+      state.orderId = orderId;
+      sessionStorage.setItem('fsr_order_id', orderId);
+      state.orderSnapshot = { order_id: orderId, table: state.table, items, total, status: 'incoming', queue_position: 1 };
+
+      ros.publishJson('/fsr/order', {
+        order_id: orderId,
+        table: state.table,
+        items,
+        total,
+        timestamp: Date.now(),
+      });
+
+      renderTracker();
+      showScreen('screen-track');
+    }
+
+    function setStepper(activeStep) {
+      const order = ['incoming', 'preparing', 'delivering', 'arrived'];
+      const idx = order.indexOf(activeStep);
+      order.forEach((step, i) => {
+        const el = document.getElementById(`st-${step}`);
+        el.className = 'tracker-step';
+        if (i < idx) el.classList.add('done');
+        else if (i === idx) el.classList.add('active');
+      });
+    }
+
+    function renderTracker() {
+      const o = state.orderSnapshot;
+      if (!o) return;
+
+      document.getElementById('track-order-id').innerText = o.order_id;
+      document.getElementById('summary-total').innerText = `${currency}${Number(o.total).toLocaleString()}`;
+      const itemsEl = document.getElementById('summary-items');
+      itemsEl.innerHTML = (o.items || []).map(i => `
+        <div style="display:flex;justify-content:space-between">
+          <span>${i.emoji || ''} ${i.name} <strong style="color:var(--green)">× ${i.qty}</strong></span>
+          <strong>${currency}${Number(i.price * i.qty).toLocaleString()}</strong>
+        </div>
+      `).join('');
+
+      const heading = document.getElementById('track-heading');
+      const sub     = document.getElementById('track-sub');
+      const emoji   = document.getElementById('track-emoji');
+      const status  = document.getElementById('track-status');
+      const detail  = document.getElementById('track-detail');
+      const pill    = document.getElementById('track-pill');
+      const etaWrap = document.getElementById('track-eta-wrap');
+      const etaFill = document.getElementById('track-eta-fill');
+      const etaText = document.getElementById('track-eta-text');
+      const confirmWrap = document.getElementById('confirm-wrap');
+      const newBtn  = document.getElementById('new-order-btn');
+
+      etaWrap.classList.add('hidden');
+      confirmWrap.classList.add('hidden');
+      newBtn.classList.add('hidden');
+
+      const rs = state.robotStatus;
+      const isMyRobot = rs && rs.order_id === o.order_id;
+
+      if (o.status === 'incoming') {
+        pill.innerText = 'Order Placed';
+        heading.innerText = 'Sent to Kitchen!';
+        sub.innerText = 'The kitchen has received your order.';
+        emoji.innerText = '🧾';
+        status.innerText = 'Queued in Kitchen';
+        detail.innerText = `Table ${o.table}` + (o.queue_position > 1 ? ` • #${o.queue_position} in queue` : '');
+        setStepper('incoming');
+      } else if (o.status === 'preparing') {
+        pill.innerText = 'Preparing';
+        heading.innerText = 'Cooking Your Meal';
+        sub.innerText = 'Kitchen staff are preparing your food and will dispatch ServeBot shortly.';
+        emoji.innerText = '🧑‍🍳';
+        status.innerText = 'Being Prepared';
+        detail.innerText = `Table ${o.table}`;
+        setStepper('preparing');
+      } else if (o.status === 'delivering') {
+        const blocked = isMyRobot && rs.state === 'blocked';
+        pill.innerText = blocked ? 'Paused' : 'En Route';
+        heading.innerText = blocked ? 'Briefly Paused' : 'On Its Way!';
+        sub.innerText = blocked
+          ? 'ServeBot encountered an obstacle and is waiting for the path to clear.'
+          : `ServeBot is driving to Table ${o.table}.`;
+        emoji.innerText = blocked ? '⚠️' : '🤖';
+        status.innerText = blocked ? 'Path Blocked' : 'Robot Delivering';
+        detail.innerText = `Table ${o.table}`;
+        setStepper('delivering');
+        if (isMyRobot) {
+          etaWrap.classList.remove('hidden');
+          etaFill.style.width = `${Math.round((rs.progress || 0) * 100)}%`;
+          etaText.innerText = `${rs.distance_remaining ?? 0} m away • ~${rs.eta_seconds ?? 0}s`;
+        }
+      } else if (o.status === 'arrived') {
+        pill.innerText = 'Arrived';
+        heading.innerText = 'Your Food Is Here!';
+        sub.innerText = 'Please collect your meal from the tray, then tap confirm below.';
+        emoji.innerText = '🎉';
+        status.innerText = 'ServeBot Has Arrived';
+        detail.innerText = `Waiting at Table ${o.table}`;
+        setStepper('arrived');
+        confirmWrap.classList.remove('hidden');
+      } else if (o.status === 'delivered') {
+        pill.innerText = 'Completed';
+        heading.innerText = 'Enjoy Your Meal!';
+        sub.innerText = 'Thank you for ordering with FSR One.';
+        emoji.innerText = '✅';
+        status.innerText = 'Delivery Confirmed';
+        detail.innerText = `Table ${o.table}`;
+        setStepper('arrived');
+        newBtn.classList.remove('hidden');
+      } else if (o.status === 'cancelled') {
+        pill.innerText = 'Cancelled';
+        heading.innerText = 'Order Cancelled';
+        sub.innerText = 'This order was cancelled by the kitchen.';
+        emoji.innerText = '❌';
+        status.innerText = 'Cancelled';
+        detail.innerText = `Table ${o.table}`;
+        newBtn.classList.remove('hidden');
+      }
+    }
+
+    function confirmReceipt() {
+      if (!ros || !ros.connected || !state.orderId) return;
+      ros.publishJson('/fsr/confirmed', {
+        order_id: state.orderId,
+        table: state.orderSnapshot?.table || state.table,
+        source: 'phone',
+        timestamp: Date.now(),
+      });
+    }
+
+    function startNewOrder() {
+      sessionStorage.removeItem('fsr_order_id');
+      state.orderId = null;
+      state.orderSnapshot = null;
+      state.cart = {};
+      state.category = 'all';
+      showScreen('screen-tables');
+    }
+
+    async function boot() {
+      config = await loadFsrConfig();
+      const rest = config.menu?.restaurant || {};
+      currency = rest.currency || '₦';
+      menuItems = config.menu?.items || [];
+      categories = config.menu?.categories || [];
+      tables = config.tables?.tables || [];
+
+      document.getElementById('brand-title').innerText = rest.name || 'Campus Kitchen';
+      document.getElementById('brand-sub').innerText = rest.subtitle || 'Robot Table Delivery';
+      document.getElementById('menu-brand').innerText = rest.name || 'Campus Kitchen';
+
+      renderTables();
+
+      // Support QR code deep-link: /order.html?table=2
+      const params = new URLSearchParams(window.location.search);
+      const qrTable = parseInt(params.get('table'), 10);
+      if (!state.orderId && tables.some(t => t.number === qrTable)) {
+        selectTable(qrTable);
+      }
+
+      ros = new RosbridgeClient(makeRosbridgeUrl(config.rosbridge_port || 9090));
+      ros.on('open', () => {
+        document.getElementById('ros-dot').className = 'dot connected';
+        document.getElementById('ros-text').innerText = 'Connected';
+      });
+      ros.on('error', () => {
+        document.getElementById('ros-dot').className = 'dot error';
+        document.getElementById('ros-text').innerText = 'Error';
+      });
+      ros.on('close', () => {
+        document.getElementById('ros-dot').className = 'dot';
+        document.getElementById('ros-text').innerText = 'Reconnecting';
+      });
+
+      ros.subscribeJson('/fsr/orders_state', (snapshot) => {
+        if (!state.orderId || !Array.isArray(snapshot.orders)) return;
+        const mine = snapshot.orders.find(o => o.order_id === state.orderId);
+        if (mine) {
+          const prevStatus = state.orderSnapshot?.status;
+          state.orderSnapshot = mine;
+          if (mine.status === 'arrived' && prevStatus !== 'arrived') {
+            audio.chimeArrival();
+          }
+          renderTracker();
+          showScreen('screen-track');
+        }
+      });
+
+      ros.subscribeJson('/fsr/status', (s) => {
+        state.robotStatus = s;
+        if (state.orderSnapshot && s.order_id === state.orderId) {
+          renderTracker();
+        }
+      });
+
+      ros.connect();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
+
