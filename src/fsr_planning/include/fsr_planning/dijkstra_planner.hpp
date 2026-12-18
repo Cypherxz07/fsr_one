@@ -8,6 +8,40 @@
 
 namespace fsr_planning
 {
+
+struct GraphNode
+{
+    int x;
+    int y;
+    int cost;
+    std::shared_ptr<GraphNode> prev;
+
+    GraphNode(int in_x, int in_y) : x(in_x), y(in_y), cost(0)
+    {
+    }
+
+    GraphNode() : GraphNode(0, 0)
+    {
+    }
+
+    bool operator>(const GraphNode &other) const
+    {
+        return cost > other.cost;
+    }
+
+    bool operator==(const GraphNode &other) const
+    {
+
+        return x == other.x && y == other.y;
+    }
+
+    GraphNode operator+(std::pair<int, int> const &other)
+    {
+        GraphNode res(x + other.first, y + other.second);
+        return res;
+    }
+};
+
 class DijkstraPlanner: public rclcpp::Node
 {
 public:
@@ -29,6 +63,12 @@ private:
     void mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr map);
 
     void goalCallback(const geometry_msgs::msg::PoseStamped::SharedPtr pose);
+
+    GraphNode worldToGrid(const geometry_msgs::msg::Pose &pose);
+    geometry_msgs::msg::Pose gridToWorld(const GraphNode &node);
+
+    bool poseOnMap(const GraphNode &node);
+    unsigned int poseToCell(const GraphNode &node);
 
     nav_msgs::msg::Path plan(const geometry_msgs::msg::Pose &start, const geometry_msgs::msg::Pose &goal);
     

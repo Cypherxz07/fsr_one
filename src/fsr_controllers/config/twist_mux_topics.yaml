@@ -6,3 +6,8 @@ twist_mux:
         topic: /input_key/cmd_vel
         timeout: 0.5
         priority: 99
+
+      navigation:
+        topic: /cmd_vel
+        timeout: 0.5
+        priority: 10

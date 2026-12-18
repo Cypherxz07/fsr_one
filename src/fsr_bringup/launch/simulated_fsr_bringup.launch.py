@@ -28,13 +28,13 @@ def generate_launch_description():
 
     declare_use_sim_time = DeclareLaunchArgument(
         'use_sim_time',
-        default_value='true',
+        default_value='True',
         description='Use simulation clock',
     )
 
     use_slam_arg = DeclareLaunchArgument(
              'use_slam',
-             default_value='false'
+             default_value='False'
     )
     
     use_slam = LaunchConfiguration('use_slam')
