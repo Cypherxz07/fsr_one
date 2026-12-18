@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FSR One — Kitchen Display</title>
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="/js/rosbridge_client.js"></script>
+  <script src="/js/audio_cues.js"></script>
+</head>
+<body class="kitchen-page">
+
+  <!-- Header -->
+  <header class="kitchen-header">
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="brand-icon">🍲</div>
+      <div>
+        <div id="kitchen-brand" style="font-weight:800;font-size:16px">Campus Kitchen</div>
+        <div style="font-size:11px;color:var(--text-muted-dark);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">
+          Kitchen Dispatch &amp; HRI Monitor
+        </div>
+      </div>
+    </div>
+
+    <div class="kitchen-controls">
+      <span id="robot-chip" class="robot-status-chip idle">Robot: Idle at Base</span>
+      <button id="return-btn" class="btn-return" onclick="sendKitchenCmd('return_home')" disabled>
+        ↩ Recall to Base
+      </button>
+      <button id="mute-btn" class="icon-btn" onclick="toggleAudio()">Sound: ON</button>
+      <span class="ros-pill">
+        <span id="ros-dot" class="dot"></span>
+        <span id="ros-label">ROS</span>
+      </span>
+      <span id="clock" style="font-size:12px;font-weight:700;color:#cbd5e1"></span>
+    </div>
+  </header>
+
+  <!-- 4-Column Kanban Board -->
+  <main class="kanban-grid">
+    <section class="kanban-col">
+      <h2 class="kanban-col-title">
+        <span>🟡 Incoming</span>
+        <span id="cnt-incoming" class="col-count">0</span>
+      </h2>
+      <div id="col-incoming"></div>
+    </section>
+
+    <section class="kanban-col">
+      <h2 class="kanban-col-title">
+        <span>🟠 Preparing</span>
+        <span id="cnt-preparing" class="col-count">0</span>
+      </h2>
+      <div id="col-preparing"></div>
+    </section>
+
+    <section class="kanban-col">
+      <h2 class="kanban-col-title">
+        <span>🔵 Delivering</span>
+        <span id="cnt-delivering" class="col-count">0</span>
+      </h2>
+      <div id="col-delivering"></div>
+    </section>
+
+    <section class="kanban-col">
+      <h2 class="kanban-col-title">
+        <span>🟢 Delivered</span>
+        <span id="cnt-delivered" class="col-count">0</span>
+      </h2>
+      <div id="col-delivered"></div>
+    </section>
+  </main>
+
+  <script>
+    const audio = new AudioCues();
+    let ros = null;
+    let currency = '₦';
+    let robotState = 'idle';
+    let latestOrders = [];
+    let knownOrderIds = new Set();
+    let initialized = false;
+
+    function toggleAudio() {
+      const muted = audio.toggleMute();
+      document.getElementById('mute-btn').innerText = muted ? 'Sound: OFF' : 'Sound: ON';
+    }
+
+    function updateClock() {
+      const now = new Date();
+      let h = now.getHours();
+      const m = String(now.getMinutes()).padStart(2, '0');
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      document.getElementById('clock').innerText = `${h}:${m} ${ampm}`;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    function sendKitchenCmd(action, orderId = null) {
+      if (!ros || !ros.connected) return;
+      ros.publishJson('/fsr/kitchen_cmd', { action, order_id: orderId });
+    }
+
+    function updateRobotHeader(s) {
+      robotState = s.state || 'idle';
+      const chip = document.getElementById('robot-chip');
+      const returnBtn = document.getElementById('return-btn');
+
+      chip.className = 'robot-status-chip';
+      if (robotState === 'idle') {
+        chip.classList.add('idle');
+        chip.innerText = 'Robot: Idle at Base';
+        returnBtn.disabled = true;
+      } else if (robotState === 'navigating') {
+        chip.innerText = `Delivering → Table ${s.table} (~${s.eta_seconds ?? 0}s)`;
+        returnBtn.disabled = false;
+      } else if (robotState === 'arrived') {
+        chip.innerText = `Arrived at Table ${s.table} (awaiting pickup)`;
+        returnBtn.disabled = false;
+      } else if (robotState === 'blocked') {
+        chip.classList.add('blocked');
+        chip.innerText = `Obstacle Pause (Table ${s.table})`;
+        returnBtn.disabled = false;
+      } else if (robotState === 'returning') {
+        chip.innerText = `Returning to Base (~${s.eta_seconds ?? 0}s)`;
+        returnBtn.disabled = true;
+      } else {
+        chip.classList.add('error');
+        chip.innerText = `Robot Error: ${s.message || 'Check system'}`;
+        returnBtn.disabled = false;
+      }
+
+      // Re-render cards so Dispatch button enabled state stays accurate
+      renderBoard();
+    }
+
+    function buildCard(order) {
+      const div = document.createElement('div');
+      div.className = 'k-card';
+
+      const itemsHtml = (order.items || []).map(i => `
+        <div class="k-item-row">
+          <span>${i.emoji || ''} ${i.name} <strong style="color:#34d399">× ${i.qty}</strong></span>
+          <span style="color:#94a3b8">${currency}${Number(i.price * i.qty).toLocaleString()}</span>
+        </div>
+      `).join('');
+
+      let actionsHtml = '';
+      if (order.status === 'incoming') {
+        actionsHtml = `
+          <div class="k-actions">
+            <button class="k-btn prep" onclick="sendKitchenCmd('start_preparing', '${order.order_id}')">Start Preparing</button>
+            <button class="k-btn cancel" onclick="sendKitchenCmd('cancel', '${order.order_id}')">✕</button>
+          </div>`;
+      } else if (order.status === 'preparing') {
+        const canDispatch = robotState === 'idle';
+        const label = canDispatch ? '🤖 Load & Dispatch' : 'Waiting for robot...';
+        actionsHtml = `
+          <div class="k-actions">
+            <button class="k-btn dispatch" ${canDispatch ? '' : 'disabled'} onclick="sendKitchenCmd('dispatch', '${order.order_id}')">${label}</button>
+            <button class="k-btn cancel" onclick="sendKitchenCmd('cancel', '${order.order_id}')">✕</button>
+          </div>`;
+      } else if (order.status === 'arrived') {
+        actionsHtml = `
+          <div style="margin-top:8px;font-size:12px;font-weight:700;color:#6ee7b7">
+            Waiting for customer pickup at Table ${order.table}...
+          </div>`;
+      }
+
+      div.innerHTML = `
+        <div class="k-card-top">
+          <strong style="font-family:var(--font-mono);font-size:13px">${order.order_id}</strong>
+          <span class="k-table-pill">Table ${order.table}</span>
+        </div>
+        <div style="font-size:11px;color:#64748b">${order.created_at || ''}</div>
+        <div class="k-items">${itemsHtml}</div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800">
+          <span style="color:#94a3b8">Total</span>
+          <span style="color:#34d399">${currency}${Number(order.total).toLocaleString()}</span>
+        </div>
+        ${actionsHtml}
+      `;
+      return div;
+    }
+
+    function renderBoard() {
+      const cols = {
+        incoming:   document.getElementById('col-incoming'),
+        preparing:  document.getElementById('col-preparing'),
+        delivering: document.getElementById('col-delivering'),
+        delivered:  document.getElementById('col-delivered'),
+      };
+      const counts = { incoming: 0, preparing: 0, delivering: 0, delivered: 0 };
+      Object.values(cols).forEach(el => { el.innerHTML = ''; });
+
+      latestOrders.forEach(order => {
+        if (order.status === 'cancelled') return;
+        const bucket = order.status === 'arrived' ? 'delivering' : order.status;
+        if (!cols[bucket]) return;
+        cols[bucket].appendChild(buildCard(order));
+        counts[bucket]++;
+      });
+
+      Object.entries(counts).forEach(([k, v]) => {
+        document.getElementById(`cnt-${k}`).innerText = String(v);
+      });
+    }
+
+    async function boot() {
+      const cfg = await loadFsrConfig();
+      currency = cfg.menu?.restaurant?.currency || '₦';
+      document.getElementById('kitchen-brand').innerText = cfg.menu?.restaurant?.name || 'Campus Kitchen';
+
+      ros = new RosbridgeClient(makeRosbridgeUrl(cfg.rosbridge_port || 9090));
+      ros.on('open', () => {
+        document.getElementById('ros-dot').className = 'dot connected';
+        document.getElementById('ros-label').style.color = '#10b981';
+      });
+      ros.on('error', () => {
+        document.getElementById('ros-dot').className = 'dot error';
+        document.getElementById('ros-label').style.color = '#ef4444';
+      });
+      ros.on('close', () => {
+        document.getElementById('ros-dot').className = 'dot';
+        document.getElementById('ros-label').style.color = '#94a3b8';
+      });
+
+      ros.subscribeJson('/fsr/orders_state', (snapshot) => {
+        robotState = snapshot.robot_state || robotState;
+        latestOrders = Array.isArray(snapshot.orders) ? snapshot.orders : [];
+
+        // Chime when a brand-new incoming order arrives
+        let hasNew = false;
+        latestOrders.forEach(o => {
+          if (!knownOrderIds.has(o.order_id)) {
+            knownOrderIds.add(o.order_id);
+            if (initialized && o.status === 'incoming') hasNew = true;
+          }
+        });
+        initialized = true;
+        if (hasNew) audio.chimeNewOrder();
+
+        renderBoard();
+      });
+
+      ros.subscribeJson('/fsr/status', updateRobotHeader);
+      ros.connect();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
+

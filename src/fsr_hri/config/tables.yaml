@@ -1,0 +1,27 @@
+# Table waypoints in the `map` frame: [x, y, yaw_radians]
+# Update these coordinates after measuring real table poses in RViz2.
+
+home:
+  label: "Kitchen Base"
+  pose: [0.0, 0.0, 0.0]
+
+tables:
+  - number: 1
+    label: "Window Seat"
+    pose: [2.0, 0.5, 0.0]
+  - number: 2
+    label: "Lounge"
+    pose: [3.5, 0.5, 0.0]
+  - number: 3
+    label: "Garden Side"
+    pose: [5.0, 0.5, 0.0]
+  - number: 4
+    label: "Inner Booth"
+    pose: [2.0, -1.5, 3.14159]
+  - number: 5
+    label: "Courtyard"
+    pose: [3.5, -1.5, 3.14159]
+  - number: 6
+    label: "Corner Alcove"
+    pose: [5.0, -1.5, 3.14159]
+

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FSR One — Robot Face</title>
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="/js/rosbridge_client.js"></script>
+  <script src="/js/audio_cues.js"></script>
+</head>
+<body class="face-page">
+
+  <!-- Top Status Bar -->
+  <div class="face-topbar">
+    <div class="ros-pill">
+      <span class="dot connected pulse"></span>
+      <span style="color:#e2e8f0">FSR One</span>
+      <span id="mode-badge" style="color:#64748b"></span>
+    </div>
+    <div class="face-topbar-right">
+      <button id="mute-btn" class="icon-btn" onclick="toggleAudio()">Sound: ON</button>
+      <span class="ros-pill">
+        <span id="ros-dot" class="dot"></span>
+        <span id="ros-label">ROS</span>
+      </span>
+      <span id="clock" style="color:#cbd5e1;font-weight:700"></span>
+    </div>
+  </div>
+
+  <!-- Main Face Stage -->
+  <main id="face-stage" class="face-stage">
+    <div class="brand-pill">
+      <span class="dot connected pulse"></span>
+      <span id="brand-name">CAMPUS KITCHEN</span>
+    </div>
+
+    <svg viewBox="0 0 500 290" class="face-svg" aria-label="Robot Face">
+      <defs>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="4.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      <!-- Left Eye -->
+      <g transform="translate(168, 125)">
+        <circle id="eye-ring-left" cx="0" cy="0" r="52" stroke="#00E5FF" stroke-width="9" fill="none" filter="url(#glow)" class="eye-transition animate-blink" />
+        <path id="eye-happy-left" d="M -50 18 Q 0 -36 50 18" stroke="#10B981" stroke-width="10" stroke-linecap="round" fill="none" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <line id="eye-sleepy-left" x1="-46" y1="0" x2="46" y2="0" stroke="#7DD3FC" stroke-width="9" stroke-linecap="round" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <path id="eye-blocked-left" d="M -42 -28 L 40 -8" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <circle id="pupil-left" cx="0" cy="0" r="8" fill="#00E5FF" filter="url(#glow)" class="eye-transition" />
+      </g>
+
+      <!-- Right Eye -->
+      <g transform="translate(332, 125)">
+        <circle id="eye-ring-right" cx="0" cy="0" r="52" stroke="#00E5FF" stroke-width="9" fill="none" filter="url(#glow)" class="eye-transition animate-blink" />
+        <path id="eye-happy-right" d="M -50 18 Q 0 -36 50 18" stroke="#10B981" stroke-width="10" stroke-linecap="round" fill="none" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <line id="eye-sleepy-right" x1="-46" y1="0" x2="46" y2="0" stroke="#7DD3FC" stroke-width="9" stroke-linecap="round" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <path id="eye-blocked-right" d="M 42 -28 L -40 -8" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" opacity="0" filter="url(#glow)" class="eye-transition" />
+        <circle id="pupil-right" cx="0" cy="0" r="8" fill="#00E5FF" filter="url(#glow)" class="eye-transition" />
+      </g>
+
+      <!-- Mouth -->
+      <g transform="translate(250, 238)">
+        <path id="mouth-path" d="M -30 0 Q -15 14 0 0 Q 15 14 30 0" stroke="#00E5FF" stroke-width="5.5" fill="none" stroke-linecap="round" filter="url(#glow)" class="eye-transition" />
+      </g>
+    </svg>
+
+    <!-- Speech Bubble -->
+    <div class="speech-bubble">
+      <p id="status-tag" class="speech-tag">Hi there!</p>
+      <p id="status-text" class="speech-text">Scan the QR code at your table to order.</p>
+
+      <div id="progress-wrap" class="face-progress-wrap hidden">
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <div id="progress-meta" class="face-meta"></div>
+      </div>
+    </div>
+
+    <!-- On-Robot Touchscreen Fallback Confirmation (shown only on arrival) -->
+    <button id="face-confirm-btn" class="face-confirm-btn hidden" onclick="confirmFromScreen()">
+      ✓ Tap here after collecting your food
+    </button>
+  </main>
+
+  <footer class="face-footer">
+    <span id="footer-brand">Campus Kitchen</span> • Powered by FSR One
+  </footer>
+
+  <script>
+    const audio = new AudioCues();
+    let ros = null;
+    let currentRobotState = 'idle';
+    let currentOrderId = null;
+    let currentTable = null;
+    let isMoving = false;
+    let lastSpokenKey = '';
+
+    function toggleAudio() {
+      const muted = audio.toggleMute();
+      document.getElementById('mute-btn').innerText = muted ? 'Sound: OFF' : 'Sound: ON';
+    }
+
+    function updateClock() {
+      const now = new Date();
+      let h = now.getHours();
+      const m = String(now.getMinutes()).padStart(2, '0');
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      document.getElementById('clock').innerText = `${h}:${m} ${ampm}`;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    function setAttr(id, attr, val) {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute(attr, val);
+    }
+
+    function setMood(mood, tag, text) {
+      const stage = document.getElementById('face-stage');
+      stage.className = 'face-stage' + (mood !== 'normal' ? ` mood-${mood}` : '');
+
+      document.getElementById('status-tag').innerText = tag;
+      document.getElementById('status-text').innerText = text;
+
+      // Reset all eye layers
+      ['eye-ring-left','eye-ring-right','eye-happy-left','eye-happy-right',
+       'eye-sleepy-left','eye-sleepy-right','eye-blocked-left','eye-blocked-right',
+       'pupil-left','pupil-right'].forEach(id => setAttr(id, 'opacity', '0'));
+
+      if (mood === 'normal') {
+        setAttr('eye-ring-left', 'opacity', '1'); setAttr('eye-ring-right', 'opacity', '1');
+        setAttr('eye-ring-left', 'r', '52'); setAttr('eye-ring-right', 'r', '52');
+        setAttr('eye-ring-left', 'stroke', '#00E5FF'); setAttr('eye-ring-right', 'stroke', '#00E5FF');
+        setAttr('pupil-left', 'opacity', '1'); setAttr('pupil-right', 'opacity', '1');
+        setAttr('pupil-left', 'fill', '#00E5FF'); setAttr('pupil-right', 'fill', '#00E5FF');
+        setAttr('mouth-path', 'd', 'M -30 0 Q -15 14 0 0 Q 15 14 30 0');
+        setAttr('mouth-path', 'stroke', '#00E5FF');
+      } else if (mood === 'curious') {
+        setAttr('eye-ring-left', 'opacity', '1'); setAttr('eye-ring-right', 'opacity', '1');
+        setAttr('eye-ring-left', 'r', '58'); setAttr('eye-ring-right', 'r', '58');
+        setAttr('eye-ring-left', 'stroke', '#38BDF8'); setAttr('eye-ring-right', 'stroke', '#38BDF8');
+        setAttr('pupil-left', 'opacity', '1'); setAttr('pupil-right', 'opacity', '1');
+        setAttr('pupil-left', 'fill', '#38BDF8'); setAttr('pupil-right', 'fill', '#38BDF8');
+        setAttr('mouth-path', 'd', 'M -12 0 Q 0 -10 12 0 Q 0 10 -12 0');
+        setAttr('mouth-path', 'stroke', '#38BDF8');
+      } else if (mood === 'happy') {
+        setAttr('eye-happy-left', 'opacity', '1'); setAttr('eye-happy-right', 'opacity', '1');
+        setAttr('mouth-path', 'd', 'M -38 -4 Q 0 30 38 -4');
+        setAttr('mouth-path', 'stroke', '#10B981');
+      } else if (mood === 'sleepy') {
+        setAttr('eye-sleepy-left', 'opacity', '1'); setAttr('eye-sleepy-right', 'opacity', '1');
+        setAttr('mouth-path', 'd', 'M -20 0 L 20 0');
+        setAttr('mouth-path', 'stroke', '#7DD3FC');
+      } else if (mood === 'blocked') {
+        setAttr('eye-ring-left', 'opacity', '1'); setAttr('eye-ring-right', 'opacity', '1');
+        setAttr('eye-ring-left', 'r', '48'); setAttr('eye-ring-right', 'r', '48');
+        setAttr('eye-ring-left', 'stroke', '#F59E0B'); setAttr('eye-ring-right', 'stroke', '#F59E0B');
+        setAttr('eye-blocked-left', 'opacity', '1'); setAttr('eye-blocked-right', 'opacity', '1');
+        setAttr('pupil-left', 'opacity', '1'); setAttr('pupil-right', 'opacity', '1');
+        setAttr('pupil-left', 'fill', '#F59E0B'); setAttr('pupil-right', 'fill', '#F59E0B');
+        setAttr('mouth-path', 'd', 'M -24 8 Q 0 -8 24 8');
+        setAttr('mouth-path', 'stroke', '#F59E0B');
+      } else if (mood === 'error') {
+        setAttr('eye-ring-left', 'opacity', '1'); setAttr('eye-ring-right', 'opacity', '1');
+        setAttr('eye-ring-left', 'stroke', '#EF4444'); setAttr('eye-ring-right', 'stroke', '#EF4444');
+        setAttr('pupil-left', 'opacity', '1'); setAttr('pupil-right', 'opacity', '1');
+        setAttr('pupil-left', 'fill', '#EF4444'); setAttr('pupil-right', 'fill', '#EF4444');
+        setAttr('mouth-path', 'd', 'M -26 10 Q 0 -10 26 10');
+        setAttr('mouth-path', 'stroke', '#EF4444');
+      }
+    }
+
+    function setPupils(cx, cy) {
+      setAttr('pupil-left', 'cx', String(cx));
+      setAttr('pupil-left', 'cy', String(cy));
+      setAttr('pupil-right', 'cx', String(cx));
+      setAttr('pupil-right', 'cy', String(cy));
+    }
+
+    // Idle expression cycle — strictly paused whenever robot is on an active mission
+    const idleExpressions = [
+      { mood: 'normal',  tag: 'Hi there!',     text: 'Scan the QR code at your table to order.' },
+      { mood: 'curious', tag: 'Hungry?',       text: 'Fresh meals delivered right to your seat.' },
+      { mood: 'happy',   tag: 'Ready to serve',text: 'Order from your phone and I will bring it over.' },
+      { mood: 'sleepy',  tag: 'Standing by',   text: 'Waiting at the kitchen for the next order...' },
+    ];
+    let idleIdx = 0;
+    setInterval(() => {
+      if (currentRobotState !== 'idle') return;
+      idleIdx = (idleIdx + 1) % idleExpressions.length;
+      const e = idleExpressions[idleIdx];
+      setMood(e.mood, e.tag, e.text);
+    }, 7000);
+
+    // Gentle random pupil drift only when stationary
+    function randomLook() {
+      if (!isMoving) {
+        const looks = [
+          [0, 0], [0, 0], [-11, -5], [11, -5], [-9, 7], [9, 7], [0, -8]
+        ];
+        const [cx, cy] = looks[Math.floor(Math.random() * looks.length)];
+        setPupils(cx, cy);
+      }
+      setTimeout(randomLook, 2600 + Math.random() * 2000);
+    }
+    randomLook();
+
+    function handleStatus(s) {
+      const prevState = currentRobotState;
+      currentRobotState = s.state || 'idle';
+      currentOrderId = s.order_id || null;
+      currentTable = s.table || null;
+
+      document.getElementById('mode-badge').innerText = s.mock_nav ? '(Demo Mode)' : '';
+
+      const progressWrap = document.getElementById('progress-wrap');
+      const progressFill = document.getElementById('progress-fill');
+      const progressMeta = document.getElementById('progress-meta');
+      const confirmBtn   = document.getElementById('face-confirm-btn');
+
+      confirmBtn.classList.toggle('hidden', currentRobotState !== 'arrived');
+
+      if (currentRobotState === 'navigating') {
+        setMood('curious', 'On my way!', s.message || `Heading to Table ${s.table}.`);
+        progressWrap.classList.remove('hidden');
+        progressFill.style.width = `${Math.round((s.progress || 0) * 100)}%`;
+        progressMeta.innerText = `${s.distance_remaining ?? 0} m remaining • ~${s.eta_seconds ?? 0}s`;
+      } else if (currentRobotState === 'returning') {
+        setMood('normal', 'Returning', s.message || 'Heading back to the kitchen.');
+        progressWrap.classList.remove('hidden');
+        progressFill.style.width = `${Math.round((s.progress || 0) * 100)}%`;
+        progressMeta.innerText = `Returning to base • ~${s.eta_seconds ?? 0}s`;
+      } else if (currentRobotState === 'blocked') {
+        setMood('blocked', 'Excuse me!', s.message || 'Path blocked — please make way.');
+        progressWrap.classList.remove('hidden');
+        progressMeta.innerText = 'Paused for safety';
+        if (prevState !== 'blocked') {
+          audio.chimeBlocked();
+          audio.speak('Excuse me, my path is blocked. Please make way.');
+        }
+      } else if (currentRobotState === 'arrived') {
+        setMood('happy', `Table ${s.table} — Arrived!`, 'Please collect your meal from the tray, then tap below.');
+        progressWrap.classList.add('hidden');
+        const key = `arrived-${s.order_id}`;
+        if (lastSpokenKey !== key) {
+          lastSpokenKey = key;
+          audio.chimeArrival();
+          audio.speak(`Order for Table ${s.table} has arrived. Please collect your food from the tray.`);
+        }
+      } else if (currentRobotState === 'error') {
+        setMood('error', 'Need Assistance', s.message || 'Please alert a staff member.');
+        progressWrap.classList.add('hidden');
+      } else {
+        // idle
+        progressWrap.classList.add('hidden');
+        if (prevState !== 'idle') {
+          setMood('normal', 'Hi there!', 'Scan the QR code at your table to order.');
+        }
+      }
+    }
+
+    function handleMotionCue(cue) {
+      isMoving = Boolean(cue.moving);
+      if (!isMoving) return;
+      // Map angular_z (rad/s) to horizontal eye gaze for legibility
+      // Positive angular_z = turning left (from robot perspective -> viewer right or robot left)
+      const clampedZ = Math.max(-0.6, Math.min(0.6, cue.angular_z || 0));
+      const gazeX = Math.round((-clampedZ / 0.6) * 16);
+      const gazeY = cue.linear_x > 0.02 ? -3 : 0;
+      setPupils(gazeX, gazeY);
+    }
+
+    function confirmFromScreen() {
+      if (!ros || !ros.connected) return;
+      ros.publishJson('/fsr/confirmed', {
+        order_id: currentOrderId,
+        table: currentTable,
+        source: 'robot_screen',
+        timestamp: Date.now(),
+      });
+      document.getElementById('face-confirm-btn').classList.add('hidden');
+      setMood('happy', 'Thank you!', 'Enjoy your meal! Heading back to the kitchen.');
+      audio.speak('Thank you! Enjoy your meal.');
+    }
+
+    async function boot() {
+      const cfg = await loadFsrConfig();
+      const name = cfg.menu?.restaurant?.name || 'Campus Kitchen';
+      document.getElementById('brand-name').innerText = name.toUpperCase();
+      document.getElementById('footer-brand').innerText = name;
+
+      ros = new RosbridgeClient(makeRosbridgeUrl(cfg.rosbridge_port || 9090));
+      ros.on('open', () => {
+        document.getElementById('ros-dot').className = 'dot connected';
+        document.getElementById('ros-label').style.color = '#10b981';
+      });
+      ros.on('error', () => {
+        document.getElementById('ros-dot').className = 'dot error';
+        document.getElementById('ros-label').style.color = '#ef4444';
+      });
+      ros.on('close', () => {
+        document.getElementById('ros-dot').className = 'dot';
+        document.getElementById('ros-label').style.color = '#94a3b8';
+      });
+
+      ros.subscribeJson('/fsr/status', handleStatus);
+      ros.subscribeJson('/fsr/motion_cue', handleMotionCue);
+      ros.connect();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
+
