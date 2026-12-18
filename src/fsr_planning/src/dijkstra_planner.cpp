@@ -1,15 +1,26 @@
 #include "fsr_planning/dijkstra_planner.hpp"
 #include "rmw/qos_profiles.h"
 #include "geometry_msgs/msg/transform_stamped.hpp"
+#include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <queue>
+#include <utility>
 #include <vector>
 
 namespace fsr_planning
 {
+namespace
+{
+// Costmap cells with a value outside [0, kMaxTraversableCost] are treated as blocked.
+// -1 means unknown and 100 means lethal. Lower this to 98 if your robot is not circular
+// and you want to avoid the "inscribed" cells (99) as well.
+constexpr int kMaxTraversableCost = 98;
+}  // namespace
+
 DijkstraPlanner::DijkstraPlanner() : Node("dijkstra_node")
 {
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
@@ -18,7 +29,7 @@ DijkstraPlanner::DijkstraPlanner() : Node("dijkstra_node")
     rclcpp::QoS map_qos(10);
     map_qos.durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL);
     map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
-        "/map", map_qos, std::bind(&DijkstraPlanner::mapCallback, this, std::placeholders::_1));
+        "/costmap/costmap", map_qos, std::bind(&DijkstraPlanner::mapCallback, this, std::placeholders::_1));
 
     pose_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
         "/goal_pose", 10, std::bind(&DijkstraPlanner::goalCallback, this, std::placeholders::_1));
@@ -45,12 +56,14 @@ void DijkstraPlanner::goalCallback(const geometry_msgs::msg::PoseStamped::Shared
 
     visited_map_.data = std::vector<int8_t>(visited_map_.info.height * visited_map_.info.width, -1);
 
+    // Robot pose in the costmap's frame
     geometry_msgs::msg::TransformStamped map_to_base_tf;
     try {
         map_to_base_tf = tf_buffer_->lookupTransform(
             map_->header.frame_id, "base_footprint", tf2::TimePointZero);
     } catch (const tf2::TransformException &ex) {
-        RCLCPP_ERROR(get_logger(), "Could not transform from map to base_footprint: %s", ex.what());
+        RCLCPP_ERROR(get_logger(), "Could not transform from %s to base_footprint: %s",
+                     map_->header.frame_id.c_str(), ex.what());
         return;
     }
 
@@ -59,7 +72,23 @@ void DijkstraPlanner::goalCallback(const geometry_msgs::msg::PoseStamped::Shared
     map_to_base_pose.position.y = map_to_base_tf.transform.translation.y;
     map_to_base_pose.orientation = map_to_base_tf.transform.rotation;
 
-    auto path = plan(map_to_base_pose, pose->pose);
+    // Goal pose in the costmap's frame (an empty frame_id is assumed to already match)
+    geometry_msgs::msg::Pose goal_pose = pose->pose;
+    if (!pose->header.frame_id.empty() && pose->header.frame_id != map_->header.frame_id) {
+        try {
+            auto goal_tf = tf_buffer_->lookupTransform(
+                map_->header.frame_id, pose->header.frame_id, tf2::TimePointZero);
+            geometry_msgs::msg::PoseStamped goal_in_map;
+            tf2::doTransform(*pose, goal_in_map, goal_tf);
+            goal_pose = goal_in_map.pose;
+        } catch (const tf2::TransformException &ex) {
+            RCLCPP_ERROR(get_logger(), "Could not transform goal from %s to %s: %s",
+                         pose->header.frame_id.c_str(), map_->header.frame_id.c_str(), ex.what());
+            return;
+        }
+    }
+
+    auto path = plan(map_to_base_pose, goal_pose);
     if (!path.poses.empty()) {
         RCLCPP_INFO(get_logger(), "Shortest path found");
         path_pub_->publish(path);
@@ -87,7 +116,9 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
         RCLCPP_ERROR(get_logger(), "Goal pose is outside the map");
         return path;
     }
-    if (map_->data[poseToCell(goal_node)] != 0) {
+
+    const int goal_value = map_->data[poseToCell(goal_node)];
+    if (goal_value < 0 || goal_value > kMaxTraversableCost) {
         RCLCPP_ERROR(get_logger(), "Goal pose is on an occupied or unknown cell");
         return path;
     }
@@ -97,13 +128,14 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
     };
 
     const size_t cell_count = static_cast<size_t>(map_->info.width) * map_->info.height;
-    std::vector<bool> visited(cell_count, false);   // O(1) visited lookup
-    std::vector<int> parent(cell_count, -1);        // parent cell index for path reconstruction
+    std::vector<int> best_cost(cell_count, std::numeric_limits<int>::max());  // cheapest known cost per cell
+    std::vector<bool> closed(cell_count, false);                              // finalized cells (popped)
+    std::vector<int> parent(cell_count, -1);                                  // parent cell for path reconstruction
 
     std::priority_queue<GraphNode, std::vector<GraphNode>, std::greater<GraphNode>> pending_nodes;
 
     start_node.cost = 0;
-    visited[poseToCell(start_node)] = true;
+    best_cost[poseToCell(start_node)] = 0;
     pending_nodes.push(start_node);
 
     bool found = false;
@@ -114,7 +146,12 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
         GraphNode active_node = pending_nodes.top();
         pending_nodes.pop();
 
-        visited_map_.data[poseToCell(active_node)] = 10;
+        const unsigned int active_cell = poseToCell(active_node);
+
+        if (closed[active_cell])
+            continue;
+        closed[active_cell] = true;
+        visited_map_.data[active_cell] = 10;
 
         if (active_node == goal_node) {
             found = true;
@@ -128,13 +165,18 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
                 continue;
 
             const unsigned int cell = poseToCell(new_node);
-            if (visited[cell] || map_->data[cell] != 0)
+            const int cell_value = map_->data[cell];
+
+            if (closed[cell] || cell_value < 0 || cell_value > kMaxTraversableCost)
                 continue;
 
-            new_node.cost = active_node.cost + 1;
-            visited[cell] = true;  // safe to mark on push: all edge costs are equal
-            parent[cell] = static_cast<int>(poseToCell(active_node));
-            pending_nodes.push(new_node);
+            const int new_cost = active_node.cost + 1 + cell_value;
+            if (new_cost < best_cost[cell]) { 
+                best_cost[cell] = new_cost;
+                parent[cell] = static_cast<int>(active_cell);
+                new_node.cost = new_cost;
+                pending_nodes.push(new_node);
+            }
         }
 
         // Publish periodically instead of every iteration
@@ -167,7 +209,6 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
 
 GraphNode DijkstraPlanner::worldToGrid(const geometry_msgs::msg::Pose &pose)
 {
-    // floor() so coordinates slightly below the origin map to -1 (off-map), not 0
     int grid_x = static_cast<int>(std::floor(
         (pose.position.x - map_->info.origin.position.x) / map_->info.resolution));
     int grid_y = static_cast<int>(std::floor(
@@ -181,7 +222,7 @@ geometry_msgs::msg::Pose DijkstraPlanner::gridToWorld(const GraphNode &node)
     geometry_msgs::msg::Pose pose;
     pose.position.x = node.x * map_->info.resolution + map_->info.origin.position.x;
     pose.position.y = node.y * map_->info.resolution + map_->info.origin.position.y;
-    pose.orientation.w = 1.0;  // valid identity quaternion
+    pose.orientation.w = 1.0; 
 
     return pose;
 }
