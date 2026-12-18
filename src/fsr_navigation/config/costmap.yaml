@@ -30,7 +30,7 @@ costmap:
           clearing: true
           combination_method: 1
           raytrace_max_range: 3.0
-          ray_trace_min_range: 0.0
+          raytrace_min_range: 0.0
           obstacle_max_range: 2.5
           obstacle_min_range: 0.3
 
