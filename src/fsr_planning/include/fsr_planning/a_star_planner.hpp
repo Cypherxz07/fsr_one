@@ -13,6 +13,8 @@
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "tf2_ros/buffer.h"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "nav2_msgs/action/smooth_path.hpp"
 
 namespace fsr_planning
 {
@@ -101,6 +103,8 @@ private:
     nav2_costmap_2d::Costmap2D *costmap_{nullptr};
     std::string global_frame_;
     std::string name_;
+
+    rclcpp_action::Client<nav2_msgs::action::SmoothPath>::SharedPtr smooth_client_;
 };
 }  // namespace fsr_planning
 
