@@ -1,13 +1,14 @@
 #include "fsr_planning/dijkstra_planner.hpp"
-#include "rmw/qos_profiles.h"
-#include "geometry_msgs/msg/transform_stamped.hpp"
-#include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
+#include "nav2_costmap_2d/cost_values.hpp"
+#include "pluginlib/class_list_macros.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <queue>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -15,111 +16,140 @@ namespace fsr_planning
 {
 namespace
 {
-// Costmap cells with a value outside [0, kMaxTraversableCost] are treated as blocked.
-// -1 means unknown and 100 means lethal. Lower this to 98 if your robot is not circular
-// and you want to avoid the "inscribed" cells (99) as well.
-constexpr int kMaxTraversableCost = 98;
+// Nav2's internal cost scale: 0 = free, 1..252 = inflated, 253 = inscribed,
+// 254 = lethal, 255 = unknown. Cells at or above the inscribed value are blocked.
+// Use nav2_costmap_2d::LETHAL_OBSTACLE instead to allow driving through inscribed cells.
+constexpr int kBlockedCost = nav2_costmap_2d::INSCRIBED_INFLATED_OBSTACLE;
+
+// Step cost is 1 + cell_value / kCostWeightDivisor. A larger divisor makes the planner
+// care less about inflation. It must stay >= 1 so every step costs at least 1.
+constexpr int kCostWeightDivisor = 10;
 }  // namespace
 
-DijkstraPlanner::DijkstraPlanner() : Node("dijkstra_node")
+void DijkstraPlanner::configure(
+    const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent,
+    std::string name,
+    std::shared_ptr<tf2_ros::Buffer> tf,
+    std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
 {
-    tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
-    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+    node_ = parent.lock();
+    if (!node_)
+        throw std::runtime_error("DijkstraPlanner: unable to lock parent lifecycle node");
 
-    rclcpp::QoS map_qos(10);
-    map_qos.durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL);
-    map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
-        "/costmap/costmap", map_qos, std::bind(&DijkstraPlanner::mapCallback, this, std::placeholders::_1));
-
-    pose_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
-        "/goal_pose", 10, std::bind(&DijkstraPlanner::goalCallback, this, std::placeholders::_1));
-
-    path_pub_ = create_publisher<nav_msgs::msg::Path>("/dijkstra/path", 10);
-    map_pub_ = create_publisher<nav_msgs::msg::OccupancyGrid>("/dijkstra/visited_map", 10);
+    name_ = name;
+    tf_ = tf;
+    costmap_ = costmap_ros->getCostmap();
+    global_frame_ = costmap_ros->getGlobalFrameID();
 }
 
-void DijkstraPlanner::mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr map)
+void DijkstraPlanner::cleanup()
 {
-    map_ = map;
-    visited_map_.header.frame_id = map->header.frame_id;
-    visited_map_.header.stamp = now();
-    visited_map_.info = map->info;
-    visited_map_.data = std::vector<int8_t>(visited_map_.info.height * visited_map_.info.width, -1);
+    RCLCPP_INFO(node_->get_logger(), "Cleaning up plugin %s of type DijkstraPlanner", name_.c_str());
+    costmap_ = nullptr;
+    tf_.reset();
 }
 
-void DijkstraPlanner::goalCallback(const geometry_msgs::msg::PoseStamped::SharedPtr pose)
+void DijkstraPlanner::activate()
 {
-    if (!map_) {
-        RCLCPP_ERROR(get_logger(), "No map received");
-        return;
-    }
-
-    visited_map_.data = std::vector<int8_t>(visited_map_.info.height * visited_map_.info.width, -1);
-
-    // Robot pose in the costmap's frame
-    geometry_msgs::msg::TransformStamped map_to_base_tf;
-    try {
-        map_to_base_tf = tf_buffer_->lookupTransform(
-            map_->header.frame_id, "base_footprint", tf2::TimePointZero);
-    } catch (const tf2::TransformException &ex) {
-        RCLCPP_ERROR(get_logger(), "Could not transform from %s to base_footprint: %s",
-                     map_->header.frame_id.c_str(), ex.what());
-        return;
-    }
-
-    geometry_msgs::msg::Pose map_to_base_pose;
-    map_to_base_pose.position.x = map_to_base_tf.transform.translation.x;
-    map_to_base_pose.position.y = map_to_base_tf.transform.translation.y;
-    map_to_base_pose.orientation = map_to_base_tf.transform.rotation;
-
-    // Goal pose in the costmap's frame (an empty frame_id is assumed to already match)
-    geometry_msgs::msg::Pose goal_pose = pose->pose;
-    if (!pose->header.frame_id.empty() && pose->header.frame_id != map_->header.frame_id) {
-        try {
-            auto goal_tf = tf_buffer_->lookupTransform(
-                map_->header.frame_id, pose->header.frame_id, tf2::TimePointZero);
-            geometry_msgs::msg::PoseStamped goal_in_map;
-            tf2::doTransform(*pose, goal_in_map, goal_tf);
-            goal_pose = goal_in_map.pose;
-        } catch (const tf2::TransformException &ex) {
-            RCLCPP_ERROR(get_logger(), "Could not transform goal from %s to %s: %s",
-                         pose->header.frame_id.c_str(), map_->header.frame_id.c_str(), ex.what());
-            return;
-        }
-    }
-
-    auto path = plan(map_to_base_pose, goal_pose);
-    if (!path.poses.empty()) {
-        RCLCPP_INFO(get_logger(), "Shortest path found");
-        path_pub_->publish(path);
-    } else {
-        RCLCPP_WARN(get_logger(), "No path found to the goal!");
-    }
+    RCLCPP_INFO(node_->get_logger(), "Activating plugin %s of type DijkstraPlanner", name_.c_str());
 }
 
-nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
-                                          const geometry_msgs::msg::Pose &goal)
+void DijkstraPlanner::deactivate()
+{
+    RCLCPP_INFO(node_->get_logger(), "Deactivating plugin %s of type DijkstraPlanner", name_.c_str());
+}
+
+#ifdef ROS_DISTRO_HUMBLE
+nav_msgs::msg::Path DijkstraPlanner::createPlan(
+    const geometry_msgs::msg::PoseStamped &start,
+    const geometry_msgs::msg::PoseStamped &goal)
+{
+    return createPlanInternal(start, goal, []() { return false; });
+}
+#else
+nav_msgs::msg::Path DijkstraPlanner::createPlan(
+    const geometry_msgs::msg::PoseStamped &start,
+    const geometry_msgs::msg::PoseStamped &goal,
+    std::function<bool()> cancel_checker)
+{
+    return createPlanInternal(start, goal, cancel_checker);
+}
+#endif
+
+nav_msgs::msg::Path DijkstraPlanner::createPlanInternal(
+    const geometry_msgs::msg::PoseStamped &start,
+    const geometry_msgs::msg::PoseStamped &goal,
+    const std::function<bool()> &cancel_checker)
+{
+    nav_msgs::msg::Path empty_path;
+    empty_path.header.frame_id = global_frame_;
+    empty_path.header.stamp = node_->now();
+
+    if (!costmap_) {
+        RCLCPP_ERROR(node_->get_logger(), "Planner is not configured: no costmap");
+        return empty_path;
+    }
+
+    // Nav2 transforms start and goal into the global frame before calling the planner
+    if (start.header.frame_id != global_frame_) {
+        RCLCPP_ERROR(node_->get_logger(), "Start pose must be in the %s frame, not %s",
+                     global_frame_.c_str(), start.header.frame_id.c_str());
+        return empty_path;
+    }
+    if (goal.header.frame_id != global_frame_) {
+        RCLCPP_ERROR(node_->get_logger(), "Goal pose must be in the %s frame, not %s",
+                     global_frame_.c_str(), goal.header.frame_id.c_str());
+        return empty_path;
+    }
+
+    auto path = plan(start.pose, goal.pose, cancel_checker);
+
+    // The grid search gives positions only, so fill in the orientations:
+    // each pose faces the next one, and the last pose takes the goal's orientation.
+    for (size_t i = 0; i + 1 < path.poses.size(); ++i) {
+        const double dx = path.poses[i + 1].pose.position.x - path.poses[i].pose.position.x;
+        const double dy = path.poses[i + 1].pose.position.y - path.poses[i].pose.position.y;
+        const double yaw = std::atan2(dy, dx);
+        path.poses[i].pose.orientation.x = 0.0;
+        path.poses[i].pose.orientation.y = 0.0;
+        path.poses[i].pose.orientation.z = std::sin(yaw / 2.0);
+        path.poses[i].pose.orientation.w = std::cos(yaw / 2.0);
+    }
+    if (!path.poses.empty())
+        path.poses.back().pose.orientation = goal.pose.orientation;
+
+    return path;
+}
+
+nav_msgs::msg::Path DijkstraPlanner::plan(
+    const geometry_msgs::msg::Pose &start,
+    const geometry_msgs::msg::Pose &goal,
+    const std::function<bool()> &cancel_checker)
 {
     nav_msgs::msg::Path path;
-    path.header.frame_id = map_->header.frame_id;
-    path.header.stamp = now();
+    path.header.frame_id = global_frame_;
+    path.header.stamp = node_->now();
+
+    // The costmap is updated from other threads, so hold its lock while planning
+    std::unique_lock<nav2_costmap_2d::Costmap2D::mutex_t> lock(*(costmap_->getMutex()));
 
     GraphNode start_node = worldToGrid(start);
     GraphNode goal_node = worldToGrid(goal);
 
     // Validate start and goal before searching
     if (!poseOnMap(start_node)) {
-        RCLCPP_ERROR(get_logger(), "Start pose is outside the map");
+        RCLCPP_ERROR(node_->get_logger(), "Start pose is outside the map");
         return path;
     }
     if (!poseOnMap(goal_node)) {
-        RCLCPP_ERROR(get_logger(), "Goal pose is outside the map");
+        RCLCPP_ERROR(node_->get_logger(), "Goal pose is outside the map");
         return path;
     }
 
-    const int goal_value = map_->data[poseToCell(goal_node)];
-    if (goal_value < 0 || goal_value > kMaxTraversableCost) {
-        RCLCPP_ERROR(get_logger(), "Goal pose is on an occupied or unknown cell");
+    const int goal_value = costmap_->getCost(
+        static_cast<unsigned int>(goal_node.x), static_cast<unsigned int>(goal_node.y));
+    if (goal_value >= kBlockedCost) {
+        RCLCPP_ERROR(node_->get_logger(), "Goal pose is on an occupied or unknown cell");
         return path;
     }
 
@@ -127,7 +157,10 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
         {-1, 0}, {1, 0}, {0, -1}, {0, 1}
     };
 
-    const size_t cell_count = static_cast<size_t>(map_->info.width) * map_->info.height;
+    const unsigned int width = costmap_->getSizeInCellsX();
+    const unsigned int height = costmap_->getSizeInCellsY();
+    const size_t cell_count = static_cast<size_t>(width) * height;
+
     std::vector<int> best_cost(cell_count, std::numeric_limits<int>::max());  // cheapest known cost per cell
     std::vector<bool> closed(cell_count, false);                              // finalized cells (popped)
     std::vector<int> parent(cell_count, -1);                                  // parent cell for path reconstruction
@@ -143,15 +176,21 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
 
     while (!pending_nodes.empty() && rclcpp::ok())
     {
+        // Let Nav2 abort a long search (the checker always returns false on Humble)
+        if (++iteration % 1000 == 0 && cancel_checker && cancel_checker()) {
+            RCLCPP_INFO(node_->get_logger(), "Planning was cancelled");
+            return path;
+        }
+
         GraphNode active_node = pending_nodes.top();
         pending_nodes.pop();
 
         const unsigned int active_cell = poseToCell(active_node);
 
+        // Skip stale duplicate entries for cells that were already finalized
         if (closed[active_cell])
             continue;
         closed[active_cell] = true;
-        visited_map_.data[active_cell] = 10;
 
         if (active_node == goal_node) {
             found = true;
@@ -165,40 +204,34 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
                 continue;
 
             const unsigned int cell = poseToCell(new_node);
-            const int cell_value = map_->data[cell];
-
-            if (closed[cell] || cell_value < 0 || cell_value > kMaxTraversableCost)
+            if (closed[cell])
                 continue;
 
-            const int new_cost = active_node.cost + 1 + cell_value;
-            if (new_cost < best_cost[cell]) { 
+            const int cell_value = costmap_->getCost(
+                static_cast<unsigned int>(new_node.x), static_cast<unsigned int>(new_node.y));
+            if (cell_value >= kBlockedCost)
+                continue;
+
+            const int new_cost = active_node.cost + 1 + cell_value / kCostWeightDivisor;
+            if (new_cost < best_cost[cell]) {  // only keep strictly cheaper routes
                 best_cost[cell] = new_cost;
                 parent[cell] = static_cast<int>(active_cell);
                 new_node.cost = new_cost;
                 pending_nodes.push(new_node);
             }
         }
-
-        // Publish periodically instead of every iteration
-        if (++iteration % 100 == 0) {
-            visited_map_.header.stamp = now();
-            map_pub_->publish(visited_map_);
-        }
     }
 
-    visited_map_.header.stamp = now();
-    map_pub_->publish(visited_map_);
-
     if (!found)
-        return path;  // empty path -> caller reports "No path found"
+        return path;  // empty path -> no plan
 
     // Reconstruct path from goal back to start (start included)
-    const int width = static_cast<int>(map_->info.width);
     int cell = static_cast<int>(poseToCell(goal_node));
     while (cell != -1) {
         geometry_msgs::msg::PoseStamped pose_stamped;
         pose_stamped.header = path.header;
-        pose_stamped.pose = gridToWorld(GraphNode(cell % width, cell / width));
+        pose_stamped.pose = gridToWorld(
+            GraphNode(cell % static_cast<int>(width), cell / static_cast<int>(width)));
         path.poses.push_back(pose_stamped);
         cell = parent[cell];
     }
@@ -209,10 +242,11 @@ nav_msgs::msg::Path DijkstraPlanner::plan(const geometry_msgs::msg::Pose &start,
 
 GraphNode DijkstraPlanner::worldToGrid(const geometry_msgs::msg::Pose &pose)
 {
+    // floor() so coordinates slightly below the origin map to -1 (off-map), not 0
     int grid_x = static_cast<int>(std::floor(
-        (pose.position.x - map_->info.origin.position.x) / map_->info.resolution));
+        (pose.position.x - costmap_->getOriginX()) / costmap_->getResolution()));
     int grid_y = static_cast<int>(std::floor(
-        (pose.position.y - map_->info.origin.position.y) / map_->info.resolution));
+        (pose.position.y - costmap_->getOriginY()) / costmap_->getResolution()));
 
     return GraphNode(grid_x, grid_y);
 }
@@ -220,32 +254,27 @@ GraphNode DijkstraPlanner::worldToGrid(const geometry_msgs::msg::Pose &pose)
 geometry_msgs::msg::Pose DijkstraPlanner::gridToWorld(const GraphNode &node)
 {
     geometry_msgs::msg::Pose pose;
-    pose.position.x = node.x * map_->info.resolution + map_->info.origin.position.x;
-    pose.position.y = node.y * map_->info.resolution + map_->info.origin.position.y;
-    pose.orientation.w = 1.0; 
+    double wx = 0.0;
+    double wy = 0.0;
+    costmap_->mapToWorld(static_cast<unsigned int>(node.x), static_cast<unsigned int>(node.y), wx, wy);  // cell center
+    pose.position.x = wx;
+    pose.position.y = wy;
+    pose.orientation.w = 1.0;  // overwritten with the real heading in createPlanInternal
 
     return pose;
 }
 
 bool DijkstraPlanner::poseOnMap(const GraphNode &node)
 {
-    return node.x >= 0 && node.x < static_cast<int>(map_->info.width) &&
-           node.y >= 0 && node.y < static_cast<int>(map_->info.height);
+    return node.x >= 0 && node.x < static_cast<int>(costmap_->getSizeInCellsX()) &&
+           node.y >= 0 && node.y < static_cast<int>(costmap_->getSizeInCellsY());
 }
 
 unsigned int DijkstraPlanner::poseToCell(const GraphNode &node)
 {
-    return node.y * map_->info.width + node.x;
+    return static_cast<unsigned int>(node.y) * costmap_->getSizeInCellsX() +
+           static_cast<unsigned int>(node.x);
 }
 }  // namespace fsr_planning
 
-int main(int argc, char *argv[])
-{
-    rclcpp::init(argc, argv);
-
-    auto node = std::make_shared<fsr_planning::DijkstraPlanner>();
-    rclcpp::spin(node);
-
-    rclcpp::shutdown();
-    return 0;
-}
+PLUGINLIB_EXPORT_CLASS(fsr_planning::DijkstraPlanner, nav2_core::GlobalPlanner)
