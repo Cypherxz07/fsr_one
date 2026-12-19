@@ -1,0 +1,9 @@
+# Poses in the map frame. yaw is in radians (0 = facing +x, 1.57 = facing +y).
+# Get coordinates from RViz: use the "Publish Point" tool and run
+#   ros2 topic echo /clicked_point
+# These numbers are examples. Replace them with positions from your own map.
+home: {x: 0.5, y: 0.5, yaw: 0.0}
+
+tables:
+  table_1: {x: 3.0, y: 1.2, yaw: 1.57}
+  table_2: {x: 4.5, y: -0.8, yaw: 3.14}
