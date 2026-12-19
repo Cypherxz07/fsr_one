@@ -18,9 +18,13 @@ def generate_launch_description():
     fsr_navigation_dir = get_package_share_directory("fsr_navigation")
     fsr_controller_server_config = os.path.join(fsr_navigation_dir, "config", "controller_server.yaml")
     fsr_planner_server_config = os.path.join(fsr_navigation_dir, "config", "planner_server.yaml")
-    fsr_smoother_server_config = os.path.join(fsr_navigation_dir, "config", "smoother_server.yaml")\
+    fsr_smoother_server_config = os.path.join(fsr_navigation_dir, "config", "smoother_server.yaml")
+    fsr_bt_navigator_config = os.path.join(fsr_navigation_dir, "config", "bt_navigator.yaml")
+    fsr_bt_navigator_xml = os.path.join(fsr_navigation_dir, "behaviour_tree", "navigate_serving.yaml")
+    fsr_behavior_config = os.path.join(fsr_navigation_dir, "config", "behavior_server.yaml")
+    
 
-    lifecycle_nodes = ["controller_server", "planner_server", "smoother_server"]
+    lifecycle_nodes = ["controller_server", "planner_server", "smoother_server", "bt_navigator", "behavior_server"]
 
     nav2_controller_server = Node(
         package="nav2_controller",
@@ -55,6 +59,32 @@ def generate_launch_description():
             ]
         )
 
+    nav2_bt_navigator = Node(
+        package="nav2_bt_navigator",
+        executable="bt_navigator",
+        name="bt_navigator",
+        output="screen",
+        parameters=[
+            fsr_bt_navigator_config,
+            {"default_nav_to_pose_bt_xml": fsr_bt_navigator_xml},
+            {"default_nav_through_poses_bt_xml": fsr_bt_navigator_xml},
+            {"use_sim_time": use_sim_time}
+        ]
+    )
+
+    nav2_behaviors = Node(
+        package="nav2_behaviors",
+        executable="behavior_server",
+        name="behavior_server",
+        output="screen",
+        parameters=[
+            fsr_bt_navigator_config,
+            {"default_nav_to_pose_bt_xml": fsr_bt_navigator_xml},
+            {"default_nav_through_poses_bt_xml": fsr_bt_navigator_xml},
+            {"use_sim_time": use_sim_time}
+        ]
+    )
+
     nav2_lifecyle_manager = Node(
         package="nav2_lifecycle_manager",
         executable="lifecycle_manager",
@@ -72,6 +102,8 @@ def generate_launch_description():
         nav2_controller_server,
         nav2_planner_server,
         nav2_smoother_server,
+        nav2_bt_navigator,
+        nav2_behaviors,
         nav2_lifecyle_manager
     ])
 

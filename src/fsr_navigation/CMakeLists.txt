@@ -12,7 +12,7 @@ find_package(nav2_smoother)
 find_package(nav2_lifecycle_manager)
 
 install(
-  DIRECTORY config launch
+  DIRECTORY config launch behaviour_tree
   DESTINATION share/${PROJECT_NAME}
 )
 
