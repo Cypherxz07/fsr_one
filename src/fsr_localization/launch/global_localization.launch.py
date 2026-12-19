@@ -14,7 +14,7 @@ def generate_launch_description():
 
     map_name_arg = DeclareLaunchArgument(
         "map_name",
-        default_value="no_roof_small_warehouse"
+        default_value="mte_lab"
     )
 
     amcl_config_arg = DeclareLaunchArgument(
