@@ -20,7 +20,7 @@ def generate_launch_description():
     fsr_planner_server_config = os.path.join(fsr_navigation_dir, "config", "planner_server.yaml")
     fsr_smoother_server_config = os.path.join(fsr_navigation_dir, "config", "smoother_server.yaml")
     fsr_bt_navigator_config = os.path.join(fsr_navigation_dir, "config", "bt_navigator.yaml")
-    fsr_bt_navigator_xml = os.path.join(fsr_navigation_dir, "behaviour_tree", "navigate_serving.yaml")
+    fsr_bt_navigator_xml = os.path.join(fsr_navigation_dir, "behaviour_tree", "navigate_serving.xml")
     fsr_behavior_config = os.path.join(fsr_navigation_dir, "config", "behavior_server.yaml")
     
 
@@ -38,7 +38,7 @@ def generate_launch_description():
     )
 
     nav2_planner_server = Node(
-        package="nav2_planner_server",
+        package="nav2_planner",
         executable="planner_server",
         name="planner_server",
         output="screen",

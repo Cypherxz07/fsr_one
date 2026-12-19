@@ -24,6 +24,9 @@ def generate_launch_description():
     mapping_pkg_share = get_package_share_directory('fsr_mapping')
     mapping_pkg_dir = os.path.join(mapping_pkg_share, 'launch')
 
+    navigation_pkg_share = get_package_share_directory("fsr_navigation")
+    navigation_pkg_dir = os.path.join(navigation_pkg_share, 'launch')
+
     use_sim_time = LaunchConfiguration('use_sim_time')
 
     declare_use_sim_time = DeclareLaunchArgument(
@@ -65,6 +68,7 @@ def generate_launch_description():
     global_localization = include(localization_pkg_dir, 'global_localization.launch.py', condition=UnlessCondition(use_slam))
     slam_launch = include(mapping_pkg_dir, 'slam.launch.py', condition=IfCondition(use_slam))
     teleop_mux = include(controllers_pkg_dir, 'twist_mux_control.launch.py')
+    navigation = include(navigation_pkg_dir, "navigation.launch.py")
 
     return LaunchDescription([
         declare_use_sim_time,
@@ -72,5 +76,7 @@ def generate_launch_description():
         gazebo,
         TimerAction(period=5.0, actions=[local_localization]),
         TimerAction(period=8.0, actions=[global_localization]),
+        TimerAction(period=8.0, actions=[navigation]),
         teleop_mux,
+        slam_launch,
     ])

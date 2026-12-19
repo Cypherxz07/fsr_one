@@ -24,7 +24,7 @@ planner_server:
 
 global_costmap:
   global_costmap:
-    ros_parameters:
+    ros__parameters:
       update_frequency: 1.0
       publish_frequency: 1.0
       global_frame: map

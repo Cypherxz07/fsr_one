@@ -3,7 +3,7 @@ bt_navigator:
     use_sim_time: true
     global_frame: map
     robot_base_frame: base_footprint
-    odom_topic: /fsr_controller/odom
+    odom_topic: /odometry/filtered
     transform_tolerance: 0.3
     default_server_timeout: 1000
     dt_loop_duration: 10
