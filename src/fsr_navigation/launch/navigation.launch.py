@@ -78,9 +78,7 @@ def generate_launch_description():
         name="behavior_server",
         output="screen",
         parameters=[
-            fsr_bt_navigator_config,
-            {"default_nav_to_pose_bt_xml": fsr_bt_navigator_xml},
-            {"default_nav_through_poses_bt_xml": fsr_bt_navigator_xml},
+            fsr_behavior_config,
             {"use_sim_time": use_sim_time}
         ]
     )
