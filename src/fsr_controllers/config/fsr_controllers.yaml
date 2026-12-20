@@ -43,8 +43,8 @@ fsr_controller:
     linear:
       x:
         has_velocity_limits: true
-        max_velocity: 0.18
-        min_velocity: -0.18
+        max_velocity: 0.25
+        min_velocity: -0.25
         has_acceleration_limits: true
         max_acceleration: 0.8
         min_acceleration: -0.4
