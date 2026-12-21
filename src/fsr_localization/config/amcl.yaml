@@ -6,7 +6,7 @@ amcl:
     odom_frame_id: "odom"
     scan_topic: scan
     tf_broadcast: True
-    transform_tolerance: 1.0
+    transform_tolerance: 0.5
     save_pose_rate: 0.5
 
     set_initial_pose: True
