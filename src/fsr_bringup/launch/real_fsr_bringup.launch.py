@@ -55,28 +55,28 @@ def generate_launch_description():
         if condition is None:
             launch_descr = IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(dir, filename)),
-                launch_arguments=args.items(),
-            )
-        else:
-            launch_descr = IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(os.path.join(dir, filename)),
-                launch_arguments=args.items(),
-                condition=condition
-            )
+                    launch_arguments=args.items(),
+                )
+            else:
+                launch_descr = IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(os.path.join(dir, filename)),
+                    launch_arguments=args.items(),
+                    condition=condition
+                )
 
-        return launch_descr
-    
-    hardware_interface = include(controllers_pkg_dir, 'hardware_interface.launch.py')
+            return launch_descr
+        
+        hardware_interface = include(controllers_pkg_dir, 'hardware_interface.launch.py')
 
-    laser_driver = Node(
-        package="rplidar_ros",
-        executable="rplidar_node",
-        name="rplidar_node",
-        parameters=[
-            os.path.join(get_package_share_directory("fsr_bringup"), "config", "rplidar_a1.yaml")
-        ],
-        respawn=True,
-        respawn_delay=2.0,
+        laser_driver = Node(
+            package="rplidar_ros",
+            executable="rplidar_node",
+            name="rplidar_node",
+            parameters=[
+                os.path.join(get_package_share_directory("fsr_bringup"), "config", "rplidar_a1.yaml")
+            ],
+            respawn=True,
+            respawn_delay=2.0,
         output="screen"
     )
 
