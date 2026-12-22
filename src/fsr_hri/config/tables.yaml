@@ -1,5 +1,6 @@
 # Table waypoints in the `map` frame: [x, y, yaw_radians]
-# Update these coordinates after measuring real table poses in RViz2.
+# Aligned with `src/fsr_description/worlds/restaurant.world`
+# and `src/fsr_mapping/maps/restaurant/map.yaml`.
 
 home:
   label: "Kitchen Base"
@@ -8,20 +9,19 @@ home:
 tables:
   - number: 1
     label: "Window Seat"
-    pose: [2.0, 0.5, 0.0]
+    pose: [2.5, 1.65, 1.5708]
   - number: 2
     label: "Lounge"
-    pose: [3.5, 0.5, 0.0]
+    pose: [5.5, 1.65, 1.5708]
   - number: 3
     label: "Garden Side"
-    pose: [5.0, 0.5, 0.0]
+    pose: [8.2, 1.65, 1.5708]
   - number: 4
     label: "Inner Booth"
-    pose: [2.0, -1.5, 3.14159]
+    pose: [2.5, -1.65, -1.5708]
   - number: 5
     label: "Courtyard"
-    pose: [3.5, -1.5, 3.14159]
+    pose: [5.5, -1.65, -1.5708]
   - number: 6
     label: "Corner Alcove"
-    pose: [5.0, -1.5, 3.14159]
-
+    pose: [8.2, -1.65, -1.5708]

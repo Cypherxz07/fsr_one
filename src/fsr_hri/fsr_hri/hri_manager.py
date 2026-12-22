@@ -3,19 +3,24 @@
 FSR One — Human-Robot Interaction (HRI) Order & State Manager.
 
 Coordinates the three front-facing web views (Robot Face, Customer Phone,
-Kitchen Display) over ROS 2 topics (bridged via rosbridge_websocket):
+Kitchen Display) over ROS 2 topics (bridged via rosbridge_websocket) and
+dispatches real table deliveries via Nav2's `navigate_to_pose` action server
+(provided by `fsr_navigation`), with an optional `mock_nav:=true` fallback.
 
   Subscriptions (Web -> ROS):
     /fsr/order        (std_msgs/String JSON) : New customer order
-    /fsr/kitchen_cmd  (std_msgs/String JSON) : Kitchen actions (start_preparing, dispatch, cancel, return_home)
+    /fsr/kitchen_cmd  (std_msgs/String JSON) : Kitchen actions (start_preparing, dispatch, cancel, return_home, reset_idle)
     /fsr/confirmed    (std_msgs/String JSON) : Delivery receipt confirmation (phone or robot touchscreen)
 
   Subscriptions (Existing fsr_one topics, read-only):
     /safety_stop          (std_msgs/Bool)      : LiDAR obstacle danger lock
     /fsr_controller/odom  (nav_msgs/Odometry)  : Robot velocity for gaze/motion legibility cues
 
+  Action Client (Nav2):
+    navigate_to_pose      (nav2_msgs/action/NavigateToPose)
+
   Publications (ROS -> Web):
-    /fsr/status        (std_msgs/String JSON, TRANSIENT_LOCAL) : Live robot HRI state + ETA/progress
+    /fsr/status        (std_msgs/String JSON, TRANSIENT_LOCAL) : Live robot HRI state + ETA/progress + nav_ready
     /fsr/orders_state  (std_msgs/String JSON, TRANSIENT_LOCAL) : Full order list snapshot for refresh resilience
     /fsr/motion_cue    (std_msgs/String JSON)                  : Throttled motion/gaze cue (~10 Hz)
 """
@@ -47,13 +52,17 @@ class FsrHriManager(Node):
         default_tables = os.path.join(pkg_share, 'config', 'tables.yaml')
 
         self.declare_parameter('tables_config', default_tables)
-        self.declare_parameter('mock_nav', True)
+        self.declare_parameter('mock_nav', False)
         self.declare_parameter('mock_travel_seconds', 8.0)
+        self.declare_parameter('nav_action_name', 'navigate_to_pose')
+        self.declare_parameter('nominal_speed', 0.22)
         self.declare_parameter('odom_topic', '/fsr_controller/odom')
         self.declare_parameter('safety_stop_topic', '/safety_stop')
 
         self.mock_nav = bool(self.get_parameter('mock_nav').value)
         self.mock_travel_seconds = max(1.0, float(self.get_parameter('mock_travel_seconds').value))
+        self.nav_action_name = str(self.get_parameter('nav_action_name').value)
+        self.nominal_speed = max(0.05, float(self.get_parameter('nominal_speed').value))
         tables_path = str(self.get_parameter('tables_config').value)
         odom_topic = str(self.get_parameter('odom_topic').value)
         safety_topic = str(self.get_parameter('safety_stop_topic').value)
@@ -82,8 +91,13 @@ class FsrHriManager(Node):
         self.create_subscription(Odometry, odom_topic, self._on_odom, 10)
 
         # Nav2 action client (used when mock_nav is False)
-        self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
+        self.nav_client = ActionClient(self, NavigateToPose, self.nav_action_name)
         self._active_goal_handle = None
+        self._nav_seq = 0
+        self._nav_initial_dist = None
+        self._last_feedback_pub_time = 0.0
+        self._last_recoveries = 0
+        self.nav_ready = True if self.mock_nav else False
 
         # Robot & order state
         self.robot_state = 'idle'
@@ -111,12 +125,12 @@ class FsrHriManager(Node):
         self._mock_on_arrive = 'idle'
         self._mock_target_label = 'home'
 
-        # 10 Hz timer for mock nav progression + throttled motion cues
+        # 10 Hz timer for Nav2 server readiness polling, mock nav progression, and motion cues
         self.create_timer(0.1, self._tick)
 
         # Publish initial latched state
         self._publish_all()
-        mode_str = 'MOCK navigation' if self.mock_nav else 'Nav2 NavigateToPose'
+        mode_str = 'MOCK navigation' if self.mock_nav else f'Nav2 ({self.nav_action_name})'
         self.get_logger().info(
             f'FSR HRI Manager ready ({mode_str}, {len(self.table_waypoints)} tables loaded).'
         )
@@ -159,6 +173,7 @@ class FsrHriManager(Node):
             'blocked': self.blocked,
             'message': self.status_message,
             'mock_nav': self.mock_nav,
+            'nav_ready': self.nav_ready,
         }
         msg = String()
         msg.data = json.dumps(payload)
@@ -179,6 +194,7 @@ class FsrHriManager(Node):
         payload = {
             'robot_state': self.robot_state,
             'active_order_id': self.active_order_id,
+            'nav_ready': self.nav_ready,
             'orders': ordered,
         }
         msg = String()
@@ -273,6 +289,20 @@ class FsrHriManager(Node):
             self._cancel_active_nav()
             self._start_navigation(label='home', waypoint=self.home_pose, on_arrive='idle')
 
+        elif action == 'reset_idle':
+            self.get_logger().info('Kitchen reset robot state to idle')
+            self._cancel_active_nav()
+            self.robot_state = 'idle'
+            self.blocked = False
+            self.pre_block_state = None
+            self.active_order_id = None
+            self.active_table = None
+            self.distance_remaining = 0.0
+            self.progress = 0.0
+            self.eta_seconds = 0
+            self.status_message = 'Ready for the next order.'
+            self._publish_all()
+
     def _on_confirmed(self, msg: String):
         try:
             data = json.loads(msg.data)
@@ -325,7 +355,7 @@ class FsrHriManager(Node):
         self._last_odom_time = self.get_clock().now().nanoseconds * 1e-9
 
     # ------------------------------------------------------------------
-    # Navigation (Mock or Nav2)
+    # Navigation (Nav2 or Mock)
     # ------------------------------------------------------------------
     def _make_pose(self, x, y, yaw):
         pose = PoseStamped()
@@ -338,6 +368,7 @@ class FsrHriManager(Node):
         return pose
 
     def _cancel_active_nav(self):
+        self._nav_seq += 1
         self._mock_active = False
         if self._active_goal_handle is not None:
             try:
@@ -346,10 +377,27 @@ class FsrHriManager(Node):
                 pass
             self._active_goal_handle = None
 
+    def _handle_nav_failure(self, message, on_arrive):
+        """Handle Nav2 goal rejection/abort without stranding an active order."""
+        self.robot_state = 'error'
+        self.status_message = message
+        if on_arrive == 'await_confirmation' and self.active_order_id in self.orders:
+            # Return the order to 'preparing' so staff can re-dispatch once clear
+            if self.orders[self.active_order_id]['status'] == 'delivering':
+                self.orders[self.active_order_id]['status'] = 'preparing'
+            self.active_order_id = None
+            self.active_table = None
+        self._publish_all()
+
     def _start_navigation(self, label, waypoint, on_arrive='idle'):
+        self._nav_seq += 1
+        seq = self._nav_seq
         is_home = label == 'home'
         self.robot_state = 'returning' if is_home else 'navigating'
         self.progress = 0.0
+        self._nav_initial_dist = None
+        self._last_recoveries = 0
+        self._last_feedback_pub_time = 0.0
         self.status_message = (
             'Heading back to the kitchen.' if is_home else f'On my way to {label}!'
         )
@@ -369,40 +417,78 @@ class FsrHriManager(Node):
 
         # Real Nav2 NavigateToPose
         if not self.nav_client.wait_for_server(timeout_sec=3.0):
-            self.get_logger().error('Nav2 action server (navigate_to_pose) not available!')
-            self.robot_state = 'error'
-            self.status_message = 'Navigation server unavailable.'
-            self._publish_all()
+            self.get_logger().error(f'Nav2 action server ({self.nav_action_name}) not available!')
+            self.nav_ready = False
+            self._handle_nav_failure('Navigation server unavailable.', on_arrive)
             return
 
+        self.nav_ready = True
         goal = NavigateToPose.Goal()
         goal.pose = self._make_pose(*waypoint)
         self._publish_all()
 
-        future = self.nav_client.send_goal_async(goal, feedback_callback=self._nav_feedback_cb)
-        future.add_done_callback(lambda f: self._goal_response_cb(f, label, on_arrive))
+        future = self.nav_client.send_goal_async(
+            goal,
+            feedback_callback=lambda fb: self._nav_feedback_cb(fb, seq, label),
+        )
+        future.add_done_callback(lambda f: self._goal_response_cb(f, seq, label, on_arrive))
 
-    def _nav_feedback_cb(self, feedback_msg):
-        dist = max(0.0, float(feedback_msg.feedback.distance_remaining))
+    def _nav_feedback_cb(self, feedback_msg, seq, label):
+        if seq != self._nav_seq:
+            return
+
+        fb = feedback_msg.feedback
+        dist = max(0.0, float(fb.distance_remaining))
         self.distance_remaining = dist
-        # Estimate ETA using fsr_one's configured max linear speed (~0.18 m/s)
-        self.eta_seconds = int(round(dist / 0.16)) if dist > 0.05 else 0
-        self._publish_status()
 
-    def _goal_response_cb(self, future, label, on_arrive):
+        # Capture initial path distance for live 0..1 progress bar
+        if dist > 0.05:
+            if self._nav_initial_dist is None or dist > self._nav_initial_dist:
+                self._nav_initial_dist = dist
+            self.progress = max(0.0, min(0.99, 1.0 - (dist / self._nav_initial_dist)))
+
+        # Prefer Nav2's estimated_time_remaining if populated, else estimate from nominal_speed
+        est_sec = int(fb.estimated_time_remaining.sec) + fb.estimated_time_remaining.nanosec * 1e-9
+        if est_sec > 0.5:
+            self.eta_seconds = int(round(est_sec))
+        else:
+            self.eta_seconds = int(round(dist / self.nominal_speed)) if dist > 0.05 else 0
+
+        # Surface Nav2 recovery behaviors (e.g., Wait / BackUp in navigate_serving.xml)
+        recoveries = int(fb.number_of_recoveries)
+        recovery_triggered = recoveries > self._last_recoveries
+        if recovery_triggered:
+            self._last_recoveries = recoveries
+            self.status_message = 'Adjusting route around an obstacle — please give me a moment.'
+        elif not self.blocked and self.robot_state in ('navigating', 'returning'):
+            self.status_message = (
+                'Heading back to the kitchen.'
+                if self.robot_state == 'returning'
+                else f'On my way to {label}!'
+            )
+
+        # Throttle feedback publishes to ~2.5 Hz so rosbridge stays responsive
+        now_sec = self.get_clock().now().nanoseconds * 1e-9
+        if recovery_triggered or (now_sec - self._last_feedback_pub_time) >= 0.4:
+            self._last_feedback_pub_time = now_sec
+            self._publish_status()
+
+    def _goal_response_cb(self, future, seq, label, on_arrive):
+        if seq != self._nav_seq:
+            return
         goal_handle = future.result()
         if not goal_handle.accepted:
             self.get_logger().error(f'Nav2 rejected goal to {label}')
-            self.robot_state = 'error'
-            self.status_message = f'Could not plan a route to {label}.'
-            self._publish_all()
+            self._handle_nav_failure(f'Could not plan a route to {label}.', on_arrive)
             return
 
         self._active_goal_handle = goal_handle
         result_future = goal_handle.get_result_async()
-        result_future.add_done_callback(lambda f: self._nav_result_cb(f, label, on_arrive))
+        result_future.add_done_callback(lambda f: self._nav_result_cb(f, seq, label, on_arrive))
 
-    def _nav_result_cb(self, future, label, on_arrive):
+    def _nav_result_cb(self, future, seq, label, on_arrive):
+        if seq != self._nav_seq:
+            return
         self._active_goal_handle = None
         status = future.result().status
         if status == GoalStatus.STATUS_SUCCEEDED:
@@ -411,9 +497,7 @@ class FsrHriManager(Node):
             self.get_logger().info(f'Navigation to {label} canceled')
         else:
             self.get_logger().warn(f'Navigation to {label} failed (status={status})')
-            self.robot_state = 'error'
-            self.status_message = f'Navigation to {label} failed.'
-            self._publish_all()
+            self._handle_nav_failure(f'Navigation to {label} failed.', on_arrive)
 
     def _handle_arrival(self, label, on_arrive):
         self.distance_remaining = 0.0
@@ -436,10 +520,21 @@ class FsrHriManager(Node):
         self._publish_all()
 
     # ------------------------------------------------------------------
-    # 10 Hz tick: mock navigation + throttled motion cue broadcast
+    # 10 Hz tick: Nav2 readiness check + mock navigation + motion cues
     # ------------------------------------------------------------------
     def _tick(self):
-        # 1. Advance mock navigation if active and not blocked by /safety_stop
+        # 1. Monitor Nav2 action server availability when running in real mode
+        if not self.mock_nav:
+            ready_now = self.nav_client.server_is_ready()
+            if ready_now != self.nav_ready:
+                self.nav_ready = ready_now
+                if ready_now:
+                    self.get_logger().info(f'Connected to Nav2 action server ({self.nav_action_name})')
+                else:
+                    self.get_logger().warn(f'Nav2 action server ({self.nav_action_name}) offline')
+                self._publish_all()
+
+        # 2. Advance mock navigation if active and not blocked by /safety_stop
         if self._mock_active and not self.blocked:
             self._mock_elapsed += 0.1
             frac = min(1.0, self._mock_elapsed / self.mock_travel_seconds)
@@ -451,17 +546,15 @@ class FsrHriManager(Node):
                 self._mock_active = False
                 self._handle_arrival(self._mock_target_label, self._mock_on_arrive)
             elif int(round(self._mock_elapsed * 10)) % 5 == 0:
-                # Publish progress at 2 Hz during mock transit
                 self._publish_status()
 
-        # 2. Publish throttled motion cue for robot face eye-gaze legibility
+        # 3. Publish throttled motion cue for robot face eye-gaze legibility
         now_sec = self.get_clock().now().nanoseconds * 1e-9
         if now_sec - self._last_odom_time < 0.5:
             lin_x = self._latest_linear_x
             ang_z = self._latest_angular_z
             moving = abs(lin_x) > 0.01 or abs(ang_z) > 0.03
         elif self._mock_active and not self.blocked:
-            # Gentle synthetic gaze motion during mock travel
             lin_x = 0.15
             ang_z = 0.35 * math.sin(self._mock_elapsed * 1.4)
             moving = True
@@ -494,4 +587,3 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
-

@@ -26,6 +26,14 @@ def generate_launch_description():
 
     use_slam = LaunchConfiguration('use_slam')
 
+    use_hri_arg = DeclareLaunchArgument(
+        'use_hri',
+        default_value='true',
+        description='Launch the front-facing HRI web UI and order manager',
+    )
+
+    use_hri = LaunchConfiguration('use_hri')
+
     localization_pkg_share = get_package_share_directory('fsr_localization')
     localization_pkg_dir = os.path.join(localization_pkg_share, 'launch')
 
@@ -37,6 +45,9 @@ def generate_launch_description():
 
     navigation_pkg_share = get_package_share_directory("fsr_navigation")
     navigation_pkg_dir = os.path.join(navigation_pkg_share, 'launch')
+
+    hri_pkg_share = get_package_share_directory('fsr_hri')
+    hri_pkg_dir = os.path.join(hri_pkg_share, 'launch')
 
     imu_node = Node(
         package="fsr_utils",
@@ -83,10 +94,12 @@ def generate_launch_description():
     slam_launch = include(mapping_pkg_dir, 'slam.launch.py', condition=IfCondition(use_slam))
     teleop_mux = include(controllers_pkg_dir, 'twist_mux_control.launch.py')
     navigation = include(navigation_pkg_dir, "navigation.launch.py")
+    hri = include(hri_pkg_dir, 'hri.launch.py', {'mock_nav': 'false'}, condition=IfCondition(use_hri))
 
     return LaunchDescription([
         declare_use_sim_time,
         use_slam_arg,
+        use_hri_arg,
         imu_node,
         hardware_interface,
         laser_driver,
@@ -94,5 +107,6 @@ def generate_launch_description():
         TimerAction(period=8.0, actions=[global_localization]),
         TimerAction(period=8.0, actions=[slam_launch]),
         TimerAction(period=8.0, actions=[navigation]),
+        TimerAction(period=10.0, actions=[hri]),
         teleop_mux,
     ])

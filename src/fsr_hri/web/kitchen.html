@@ -24,6 +24,9 @@
 
     <div class="kitchen-controls">
       <span id="robot-chip" class="robot-status-chip idle">Robot: Idle at Base</span>
+      <button id="reset-btn" class="btn-return hidden" onclick="sendKitchenCmd('reset_idle')">
+        ↺ Reset to Idle
+      </button>
       <button id="return-btn" class="btn-return" onclick="sendKitchenCmd('return_home')" disabled>
         ↩ Recall to Base
       </button>
@@ -76,6 +79,8 @@
     let ros = null;
     let currency = '₦';
     let robotState = 'idle';
+    let navReady = true;
+    let isMockNav = false;
     let latestOrders = [];
     let knownOrderIds = new Set();
     let initialized = false;
@@ -103,13 +108,23 @@
 
     function updateRobotHeader(s) {
       robotState = s.state || 'idle';
+      isMockNav = Boolean(s.mock_nav);
+      navReady = s.nav_ready !== undefined ? Boolean(s.nav_ready) : true;
+
       const chip = document.getElementById('robot-chip');
       const returnBtn = document.getElementById('return-btn');
+      const resetBtn = document.getElementById('reset-btn');
 
       chip.className = 'robot-status-chip';
-      if (robotState === 'idle') {
+      resetBtn.classList.toggle('hidden', robotState !== 'error');
+
+      if (!isMockNav && !navReady && robotState === 'idle') {
+        chip.classList.add('blocked');
+        chip.innerText = 'Waiting for Nav2...';
+        returnBtn.disabled = true;
+      } else if (robotState === 'idle') {
         chip.classList.add('idle');
-        chip.innerText = 'Robot: Idle at Base';
+        chip.innerText = isMockNav ? 'Robot: Idle (Demo)' : 'Robot: Idle (Nav2 Ready)';
         returnBtn.disabled = true;
       } else if (robotState === 'navigating') {
         chip.innerText = `Delivering → Table ${s.table} (~${s.eta_seconds ?? 0}s)`;
@@ -153,8 +168,10 @@
             <button class="k-btn cancel" onclick="sendKitchenCmd('cancel', '${order.order_id}')">✕</button>
           </div>`;
       } else if (order.status === 'preparing') {
-        const canDispatch = robotState === 'idle';
-        const label = canDispatch ? '🤖 Load & Dispatch' : 'Waiting for robot...';
+        const canDispatch = robotState === 'idle' && (isMockNav || navReady);
+        const label = !isMockNav && !navReady
+          ? 'Waiting for Nav2...'
+          : (robotState === 'idle' ? '🤖 Load & Dispatch' : 'Waiting for robot...');
         actionsHtml = `
           <div class="k-actions">
             <button class="k-btn dispatch" ${canDispatch ? '' : 'disabled'} onclick="sendKitchenCmd('dispatch', '${order.order_id}')">${label}</button>
@@ -227,6 +244,7 @@
 
       ros.subscribeJson('/fsr/orders_state', (snapshot) => {
         robotState = snapshot.robot_state || robotState;
+        if (snapshot.nav_ready !== undefined) navReady = Boolean(snapshot.nav_ready);
         latestOrders = Array.isArray(snapshot.orders) ? snapshot.orders : [];
 
         // Chime when a brand-new incoming order arrives

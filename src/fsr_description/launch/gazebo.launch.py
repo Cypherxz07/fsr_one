@@ -105,10 +105,16 @@ def generate_launch_description():
         output="screen"
     )
 
+    fsr_controllers_yaml = os.path.join(
+        get_package_share_directory("fsr_controllers"),
+        "config",
+        "fsr_controllers.yaml"
+    )
+
     diff_drive_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["fsr_controller"],
+        arguments=["fsr_controller", "--param-file", fsr_controllers_yaml],
         output="screen"
     )
 
