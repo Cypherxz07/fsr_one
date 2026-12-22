@@ -1,22 +1,21 @@
 planner_server:
   ros__parameters:
     expected_planner_frequency: 1.0
-    use_sim_time: true
+    use_sim_time: false              
     planner_plugins: ["GridBased"]
-
 
     GridBased:
       plugin: "nav2_smac_planner/SmacPlanner2D"
 
-      allow_unknown: true
+      allow_unknown: false            
       tolerance: 0.125
-      
-      downsample_costmap: true
-      downsampling_factor: 2
+
+      downsample_costmap: false       
+      downsampling_factor: 1
       max_iterations: 1000000
       max_on_approach_iterations: 1000
       max_planning_time: 2.0
-      cost_travel_multiplier: 2.0
+      cost_travel_multiplier: 5.0     
       use_final_approach_orientation: false
       smoother:
         max_iterations: 1000
@@ -31,7 +30,7 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_footprint
-      use_sim_time: true
+      use_sim_time: false             # CHANGED
       footprint: "[[0.26, 0.27], [0.26, -0.27], [-0.26, -0.27], [-0.26, 0.27]]"
       resolution: 0.05
       always_send_full_costmap: true
@@ -58,10 +57,10 @@ global_costmap:
           raytrace_max_range: 3.0
           raytrace_min_range: 0.0
           obstacle_max_range: 2.5
-          # Returns closer than this to the lidar are ignored (see the note in controller_server.yaml)
+          # Returns closer than this to the lidar are ignored
           obstacle_min_range: 0.3
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        inflation_radius: 0.55            # was 0.75
-        cost_scaling_factor: 5.0          # was 3.0
+        inflation_radius: 0.75        
+        cost_scaling_factor: 2.5      
