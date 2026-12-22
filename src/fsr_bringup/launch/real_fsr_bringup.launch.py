@@ -75,6 +75,8 @@ def generate_launch_description():
         parameters=[
             os.path.join(get_package_share_directory("fsr_bringup"), "config", "rplidar_a1.yaml")
         ],
+        respawn=True,
+        respawn_delay=2.0,
         output="screen"
     )
 
