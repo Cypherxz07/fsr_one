@@ -84,7 +84,7 @@ def generate_launch_description():
     global_localization = include(localization_pkg_dir, 'global_localization.launch.py', condition=UnlessCondition(use_slam))
     slam_launch = include(mapping_pkg_dir, 'slam.launch.py', condition=IfCondition(use_slam))
     teleop_mux = include(controllers_pkg_dir, 'twist_mux_control.launch.py')
-    navigation = include(navigation_pkg_dir, "navigation.launch.py")
+    navigation = include(navigation_pkg_dir, "navigation.launch.py", condition=UnlessCondition(use_slam))
 
     return LaunchDescription([
         declare_use_sim_time,
