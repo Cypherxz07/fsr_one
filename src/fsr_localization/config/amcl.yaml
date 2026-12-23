@@ -11,10 +11,10 @@ amcl:
 
     set_initial_pose: True           
     initial_pose:
-      x: 0.0
-      y: 0.0
+      x: -0.0793
+      y: 0.649
       z: 0.0
-      yaw: 0.0
+      yaw: -1.5708
 
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     alpha1: 0.3                      
