@@ -95,6 +95,7 @@ def generate_launch_description():
             'http://localhost:8080'
         ], 
         output='screen',
+        additional_env=browser_env,
         respawn=True,
         respawn_delay=2.0
     )
