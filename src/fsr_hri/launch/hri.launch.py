@@ -11,14 +11,6 @@ from launch_ros.actions import Node
 def generate_launch_description():
     pkg_share = get_package_share_directory('fsr_hri')
 
-    uid = os.getuid()
-    matches = glob.glob(f'/run/user/{uid}/.mutter-Xwaylandauth.*')
-    browser_env = {'DISPLAY': ':1'}
-    if matches:
-        # newest file, in case old ones are left over
-        browser_env['XAUTHORITY'] = max(matches, key=os.path.getmtime)
-
-
     mock_nav_arg = DeclareLaunchArgument(
         'mock_nav',
         default_value='false',
@@ -90,14 +82,14 @@ def generate_launch_description():
     )
 
     browser_launch = ExecuteProcess(
-        cmd=[
-            'firefox', '--kiosk', '--new-instance',
-            'http://localhost:8080'
-        ], 
+        cmd=['firefox', '--kiosk', '--new-instance', 'http://localhost:8080'],
         output='screen',
-        additional_env=browser_env,
-        respawn=True,
-        respawn_delay=2.0
+        additional_env={
+            'XDG_RUNTIME_DIR': '/run/user/1000',
+            'WAYLAND_DISPLAY': 'wayland-0',
+            'MOZ_ENABLE_WAYLAND': '1',
+            'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/run/user/1000/bus',
+        },
     )
 
     return LaunchDescription([
