@@ -83,7 +83,9 @@ def generate_launch_description():
     )
 
     browser_launch = ExecuteProcess(
-        cmd=['python3', os.path.join(pkg_share, 'launch', 'browser_launch.py')], output='screen'
+        cmd=['python3', os.path.join(pkg_share, 'launch', 'browser_launch.py')], 
+        output='screen',
+        additional_env={'DISPLAY': ':0'}
     )
 
     return LaunchDescription([
