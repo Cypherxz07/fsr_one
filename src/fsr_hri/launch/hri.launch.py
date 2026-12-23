@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -10,6 +10,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     pkg_share = get_package_share_directory('fsr_hri')
+
 
     mock_nav_arg = DeclareLaunchArgument(
         'mock_nav',
@@ -81,6 +82,10 @@ def generate_launch_description():
         }],
     )
 
+    browser_launch = ExecuteProcess(
+        cmd=['python3', os.path.join(pkg_share, 'launch', 'browser_launch.py')], output='screen'
+    )
+
     return LaunchDescription([
         mock_nav_arg,
         mock_travel_arg,
@@ -91,5 +96,6 @@ def generate_launch_description():
         rosbridge_node,
         hri_manager_node,
         web_server_node,
+        TimerAction(period=10.0, actions=[browser_launch])
     ])
 
