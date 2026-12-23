@@ -1,0 +1,30 @@
+services:
+  fsr_sim:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: fsr_one:humble
+    container_name: fsr_one_humble
+    network_mode: host
+    ipc: host
+    stdin_open: true
+    tty: true
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - QT_X11_NO_MITSHM=1
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-0}
+    volumes:
+      - ./src:/ros_ws/src
+      - fsr_humble_build:/ros_ws/build
+      - fsr_humble_install:/ros_ws/install
+      - fsr_humble_log:/ros_ws/log
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    devices:
+      - /dev/dri:/dev/dri
+
+volumes:
+  fsr_humble_build:
+  fsr_humble_install:
+  fsr_humble_log:
+

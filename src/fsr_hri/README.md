@@ -14,14 +14,17 @@ sudo apt install ros-$ROS_DISTRO-rosbridge-suite
 
 ```bash
 cd /home/<username>/fsr_one
-colcon build --packages-select fsr_hri
+colcon build --packages-select fsr_hri fsr_bringup
 source install/setup.bash
 
-# Demo / HRI testing mode (simulates travel without Nav2):
-ros2 launch fsr_hri hri.launch.py mock_nav:=true
+# Full robot + Nav2 + HRI bringup (simulation or real hardware):
+ros2 launch fsr_bringup simulated_fsr_bringup.launch.py   # or real_fsr_bringup.launch.py
 
-# Real Nav2 mode (once navigate_to_pose action server is running):
-ros2 launch fsr_hri hri.launch.py mock_nav:=false
+# Standalone HRI connected to an already-running Nav2 stack (default):
+ros2 launch fsr_hri hri.launch.py
+
+# UI-only demo mode (simulates travel without Nav2):
+ros2 launch fsr_hri hri.launch.py mock_nav:=true
 ```
 
 ## Web Views (default port `8080`)

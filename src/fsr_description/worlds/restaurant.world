@@ -1,0 +1,813 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+    <world name="restaurant_world">
+        <gravity>0 0 -9.8</gravity>
+        <physics name="default_physics" type="ignored">
+            <max_step_size>0.01</max_step_size>
+            <real_time_factor>1</real_time_factor>
+        </physics>
+
+        <!-- Core Gazebo Sim World Systems -->
+        <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+        <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+        <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+
+        <!-- Sensor Systems -->
+        <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+            <render_engine>ogre2</render_engine>
+        </plugin>
+        <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+        <scene>
+            <ambient>0.65 0.63 0.58 1.0</ambient>
+            <background>0.15 0.17 0.20 1.0</background>
+            <shadows>true</shadows>
+        </scene>
+
+        <light type="directional" name="sun">
+            <cast_shadows>true</cast_shadows>
+            <pose>4 0 10 0 0 0</pose>
+            <diffuse>0.9 0.88 0.82 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+            <direction>-0.3 0.1 -0.95</direction>
+        </light>
+
+        <!-- Restaurant Floor -->
+        <model name="ground_plane">
+            <static>true</static>
+            <link name="link">
+                <collision name="collision">
+                    <geometry>
+                        <plane>
+                            <normal>0 0 1</normal>
+                            <size>100 100</size>
+                        </plane>
+                    </geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry>
+                        <plane>
+                            <normal>0 0 1</normal>
+                            <size>100 100</size>
+                        </plane>
+                    </geometry>
+                    <material>
+                        <ambient>0.78 0.72 0.62 1</ambient>
+                        <diffuse>0.78 0.72 0.62 1</diffuse>
+                        <specular>0.1 0.1 0.1 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+
+        <!-- Restaurant Interior: Walls, Kitchen Pass, 6 Dining Tables & Chairs -->
+        <model name="wall_north">
+            <static>true</static>
+            <pose>4.000 5.100 1.300 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>12.400 0.200 2.600</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>12.400 0.200 2.600</size></box></geometry>
+                    <material>
+                        <ambient>0.90 0.86 0.80 1</ambient>
+                        <diffuse>0.90 0.86 0.80 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="wall_south">
+            <static>true</static>
+            <pose>4.000 -5.100 1.300 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>12.400 0.200 2.600</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>12.400 0.200 2.600</size></box></geometry>
+                    <material>
+                        <ambient>0.90 0.86 0.80 1</ambient>
+                        <diffuse>0.90 0.86 0.80 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="wall_west">
+            <static>true</static>
+            <pose>-2.100 0.000 1.300 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.200 10.400 2.600</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.200 10.400 2.600</size></box></geometry>
+                    <material>
+                        <ambient>0.86 0.82 0.76 1</ambient>
+                        <diffuse>0.86 0.82 0.76 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="wall_east">
+            <static>true</static>
+            <pose>10.100 0.000 1.300 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.200 10.400 2.600</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.200 10.400 2.600</size></box></geometry>
+                    <material>
+                        <ambient>0.86 0.82 0.76 1</ambient>
+                        <diffuse>0.86 0.82 0.76 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="kitchen_counter">
+            <static>true</static>
+            <pose>-1.400 0.000 0.525 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.750 6.400 1.050</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.750 6.400 1.050</size></box></geometry>
+                    <material>
+                        <ambient>0.22 0.24 0.28 1</ambient>
+                        <diffuse>0.22 0.24 0.28 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="kitchen_pass_top">
+            <static>true</static>
+            <pose>-1.400 0.000 1.080 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.850 6.500 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.850 6.500 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.55 0.38 0.24 1</ambient>
+                        <diffuse>0.55 0.38 0.24 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="planter_ne">
+            <static>true</static>
+            <pose>9.450 1.650 0.425 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.550 0.550 0.850</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.550 0.550 0.850</size></box></geometry>
+                    <material>
+                        <ambient>0.18 0.45 0.24 1</ambient>
+                        <diffuse>0.18 0.45 0.24 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="planter_se">
+            <static>true</static>
+            <pose>9.450 -1.650 0.425 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.550 0.550 0.850</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.550 0.550 0.850</size></box></geometry>
+                    <material>
+                        <ambient>0.18 0.45 0.24 1</ambient>
+                        <diffuse>0.18 0.45 0.24 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_1_pedestal">
+            <static>true</static>
+            <pose>2.500 3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_1_top">
+            <static>true</static>
+            <pose>2.500 3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_1_w_seat">
+            <static>true</static>
+            <pose>1.760 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_1_w_back">
+            <static>true</static>
+            <pose>1.590 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_1_e_seat">
+            <static>true</static>
+            <pose>3.240 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_1_e_back">
+            <static>true</static>
+            <pose>3.410 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_2_pedestal">
+            <static>true</static>
+            <pose>5.500 3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_2_top">
+            <static>true</static>
+            <pose>5.500 3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_2_w_seat">
+            <static>true</static>
+            <pose>4.760 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_2_w_back">
+            <static>true</static>
+            <pose>4.590 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_2_e_seat">
+            <static>true</static>
+            <pose>6.240 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_2_e_back">
+            <static>true</static>
+            <pose>6.410 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_3_pedestal">
+            <static>true</static>
+            <pose>8.200 3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_3_top">
+            <static>true</static>
+            <pose>8.200 3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_3_w_seat">
+            <static>true</static>
+            <pose>7.460 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_3_w_back">
+            <static>true</static>
+            <pose>7.290 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_3_e_seat">
+            <static>true</static>
+            <pose>8.940 3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_3_e_back">
+            <static>true</static>
+            <pose>9.110 3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_4_pedestal">
+            <static>true</static>
+            <pose>2.500 -3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_4_top">
+            <static>true</static>
+            <pose>2.500 -3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_4_w_seat">
+            <static>true</static>
+            <pose>1.760 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_4_w_back">
+            <static>true</static>
+            <pose>1.590 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_4_e_seat">
+            <static>true</static>
+            <pose>3.240 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_4_e_back">
+            <static>true</static>
+            <pose>3.410 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_5_pedestal">
+            <static>true</static>
+            <pose>5.500 -3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_5_top">
+            <static>true</static>
+            <pose>5.500 -3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_5_w_seat">
+            <static>true</static>
+            <pose>4.760 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_5_w_back">
+            <static>true</static>
+            <pose>4.590 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_5_e_seat">
+            <static>true</static>
+            <pose>6.240 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_5_e_back">
+            <static>true</static>
+            <pose>6.410 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_6_pedestal">
+            <static>true</static>
+            <pose>8.200 -3.100 0.360 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.520 0.520 0.720</size></box></geometry>
+                    <material>
+                        <ambient>0.20 0.18 0.16 1</ambient>
+                        <diffuse>0.20 0.18 0.16 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="table_6_top">
+            <static>true</static>
+            <pose>8.200 -3.100 0.750 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>1.050 1.050 0.060</size></box></geometry>
+                    <material>
+                        <ambient>0.58 0.36 0.20 1</ambient>
+                        <diffuse>0.58 0.36 0.20 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_6_w_seat">
+            <static>true</static>
+            <pose>7.460 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_6_w_back">
+            <static>true</static>
+            <pose>7.290 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_6_e_seat">
+            <static>true</static>
+            <pose>8.940 -3.100 0.230 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.400 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.72 0.30 0.18 1</ambient>
+                        <diffuse>0.72 0.30 0.18 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+        <model name="chair_6_e_back">
+            <static>true</static>
+            <pose>9.110 -3.100 0.680 0 0 0</pose>
+            <link name="link">
+                <collision name="collision">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                </collision>
+                <visual name="visual">
+                    <geometry><box><size>0.060 0.420 0.460</size></box></geometry>
+                    <material>
+                        <ambient>0.62 0.24 0.14 1</ambient>
+                        <diffuse>0.62 0.24 0.14 1</diffuse>
+                        <specular>0.15 0.15 0.15 1</specular>
+                    </material>
+                </visual>
+            </link>
+        </model>
+    </world>
+</sdf>

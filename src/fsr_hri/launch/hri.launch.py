@@ -13,7 +13,7 @@ def generate_launch_description():
 
     mock_nav_arg = DeclareLaunchArgument(
         'mock_nav',
-        default_value='true',
+        default_value='false',
         description='Simulate table navigation without requiring Nav2',
     )
     mock_travel_arg = DeclareLaunchArgument(
