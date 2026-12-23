@@ -90,9 +90,13 @@ def generate_launch_description():
     )
 
     browser_launch = ExecuteProcess(
-        cmd=['python3', os.path.join(pkg_share, 'launch', 'browser_launch.py')], 
+        cmd=[
+            'firefox', '--kiosk', '--new-instance',
+            'http://localhost:8080'
+        ], 
         output='screen',
-        additional_env=browser_env
+        respawn=True,
+        respawn_delay=2.0
     )
 
     return LaunchDescription([
