@@ -4,7 +4,7 @@
 
 home:
   label: "Kitchen Base"
-  pose: [-0.0793, 0.649, -1.5708]
+  pose: [-0.0993, 0.649, -1.5708]
 
 tables:
   - number: 1
