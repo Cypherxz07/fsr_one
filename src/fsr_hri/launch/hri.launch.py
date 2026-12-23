@@ -1,15 +1,22 @@
 import os
+import glob
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction, SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-
 def generate_launch_description():
     pkg_share = get_package_share_directory('fsr_hri')
+
+    uid = os.getuid()
+    matches = glob.glob(f'/run/user/{uid}/.mutter-Xwaylandauth.*')
+    browser_env = {'DISPLAY': ':0'}
+    if matches:
+        # newest file, in case old ones are left over
+        browser_env['XAUTHORITY'] = max(matches, key=os.path.getmtime)
 
 
     mock_nav_arg = DeclareLaunchArgument(
@@ -85,7 +92,7 @@ def generate_launch_description():
     browser_launch = ExecuteProcess(
         cmd=['python3', os.path.join(pkg_share, 'launch', 'browser_launch.py')], 
         output='screen',
-        additional_env={'DISPLAY': ':0'}
+        additional_env=browser_env
     )
 
     return LaunchDescription([
