@@ -13,7 +13,7 @@ def generate_launch_description():
 
     uid = os.getuid()
     matches = glob.glob(f'/run/user/{uid}/.mutter-Xwaylandauth.*')
-    browser_env = {'DISPLAY': ':0'}
+    browser_env = {'DISPLAY': ':1'}
     if matches:
         # newest file, in case old ones are left over
         browser_env['XAUTHORITY'] = max(matches, key=os.path.getmtime)
