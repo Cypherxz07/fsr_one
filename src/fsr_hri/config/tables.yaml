@@ -4,24 +4,24 @@
 
 home:
   label: "Kitchen Base"
-  pose: [0.0, 0.0, 0.0]
+  pose: [-0.0793, 0.649, 0.0]
 
 tables:
   - number: 1
-    label: "Window Seat"
-    pose: [2.5, 1.65, 1.5708]
+    label: "Table 1"
+    pose: [-0.315, -1.79, 1.5708]
   - number: 2
-    label: "Lounge"
-    pose: [5.5, 1.65, 1.5708]
+    label: "Table 2"
+    pose: [-0.665, -3.94, 1.5708]
   - number: 3
-    label: "Garden Side"
-    pose: [8.2, 1.65, 1.5708]
+    label: "Table 3"
+    pose: [-1.3, -6.6, 1.5708]
   - number: 4
-    label: "Inner Booth"
-    pose: [2.5, -1.65, -1.5708]
+    label: "Table 4"
+    pose: [4.15, -7.91, -1.5708]
   - number: 5
-    label: "Courtyard"
-    pose: [5.5, -1.65, -1.5708]
+    label: "Table 5"
+    pose: [4.69, -4.96, -1.5708]
   - number: 6
-    label: "Corner Alcove"
-    pose: [8.2, -1.65, -1.5708]
+    label: "Table 6"
+    pose: [5.31, -1.92, -1.5708]
